@@ -8,6 +8,9 @@ Fleet management web app for the RGC fleet department: vehicles, Mulkiya / insur
 
 No vehicle data is stored in this repository: plate numbers, chassis numbers and all records live only in Supabase. The repository can be public; only people on the app's Team list can read or change fleet data.
 
+## Mobile app
+The phone version is at `…/rgc-fleet-manager/m/` (also linked as **Mobile app** in the web app header). Open it on the phone, sign in, then add it to the home screen: iPhone **Share → Add to Home Screen**; Android **menu → Install app**. Same logins and live data as the web app.
+
 ## One-time setup
 
 ### 1. Database (Supabase → SQL Editor)
