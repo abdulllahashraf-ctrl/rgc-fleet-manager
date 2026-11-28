@@ -56,6 +56,7 @@ th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:10px
 td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#eceef0,#232428)}
 tfoot td{font-weight:600}
+#odotab td{vertical-align:middle;padding:6px 10px}#odotab input{padding:6px 10px}
 th.n,td.n{text-align:right}
 .b{font-weight:600;white-space:nowrap}
 .pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}
@@ -84,7 +85,7 @@ dialog::backdrop{background:#0008}
 <main class="band" id="main"></main>
 <dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
 <div id="toast"><span id="tmsg"></span><button type="button" id="tbtn">Undo</button></div>
-<input type="file" id="csvIn" accept=".csv,text/csv" hidden>
+<input type="file" id="csvIn" accept=".csv,text/csv" hidden><input type="file" id="odoIn" accept=".csv,text/csv" hidden>
 <script>
 {
 const DEPOTS=['DIP','DIP Plant','Al Mulla','Abu Dhabi','Sharjah','Ajman','Logistics','Manama','HO','Al Ain','Ruwais','Kovilakam','Fujairah'];
@@ -125,6 +126,7 @@ const REG_CATS=new Set(['Permit','Vehicle Renewal','Vehicle Passing','Vehicle Tr
 const TYRE_CATS=new Set(['Tire Purchase','Tire Puncture','Tire Services']);
 const PAYTYPES=['Petty cash','Company card'];
 const SCH={
+ odometer:{one:'odometer reading',f:[['plate','Plate no.','plate',1],['month','Month',null,1],['start_km','Start of month, km','num'],['end_km','End of month, km','num'],['litres','Fuel litres (if no fuel bills)','num'],['notes','Notes']]},
  repairs:{one:'workshop entry',f:[['plate','Plate no.','plate',1],['in_at','Date and time in','datetime',1],['workshop','Workshop','ws'],['complaint','Complaint / work description','area'],['promised_date','Promised delivery date (leave blank if TBC)','date'],['ideal_days','Ideal days (company standard)','num'],['remarks','Status remarks (e.g. Parts pending, Pending approval)'],['odo','Odometer, km','num']]},
  vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold']],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
  jobs:{one:'workshop job',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['kind','Job type',['Service','Repair','Tyres','Accident','Inspection','Bodywork','Other']],['vendor','Vendor / garage'],['odo','Odometer, km','num'],['cost','Cost, AED','num'],['pr','PR no.'],['po','PO no.'],['status','Status',['Open','Awaiting approval','Approved','Closed']],['description','Description','area']]},
@@ -135,8 +137,8 @@ const SCH={
  tyre_events:{one:'tyre service',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['event','Service',['Puncture repair','Wheel balancing','Wheel alignment','Tyre rotation','Pressure check','Tyre removed','Other']],['km','Odometer, km','num'],['position','Position',['Front left','Front right','Rear left outer','Rear left inner','Rear right outer','Rear right inner','2nd axle left outer','2nd axle left inner','2nd axle right outer','2nd axle right inner','Spare','All tyres','Other']],['serial_no','Tyre serial no.'],['vendor','Vendor'],['cost','Cost, AED (leave blank if entered in Expenses)','num'],['notes','Notes','area']]},
  fines:{one:'fine',f:[['plate','Plate no.','plate',1],['date','Offence date','date',1],['authority','Authority',['Dubai Police','RTA','Sharjah Police','Ajman Police','Abu Dhabi Police','Other']],['tc','T.C. no.'],['ticket','Ticket no.'],['offence','Offence'],['driver','Driver'],['amount','Amount, AED','num',1],['points','Black points','num'],['status','Status',['Unpaid','Paid','Recovered from driver','Disputed']]]}
 };
-const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['team','Team']];
-const S={repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
+const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['team','Team']];
+const S={odometer:[],repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
 const Q={q:'',depot:'',status:'',win:'30'};
 let readOnly=false,view='dashboard';
 const $=id=>document.getElementById(id);
@@ -178,7 +180,7 @@ const CFG=window.RGC_CONFIG||{};
 const sb=window.supabase&&CFG.supabaseUrl?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
 let TEAM=[],SET={reminder_days:30},ME='';
 const EXTRA={repairs:['out_at','original_eta','eta_history','source']};
-const NUMF=new Set(['ideal_days','year','shutters','odo','next_svc_km','cost','litres','amount','points','spread_months']);
+const NUMF=new Set(['start_km','end_km','ideal_days','year','shutters','odo','next_svc_km','cost','litres','amount','points','spread_months']);
 function clean(coll,rec){
  const b={};
  for(const[k,,t]of SCH[coll].f){let v=rec[k];if(v===undefined)continue;if(v===''||v===null){b[k]=null;continue}if(t==='num'||NUMF.has(k))v=num(v);b[k]=v}
@@ -212,7 +214,7 @@ function subscribe(){
   if(k==='team'){sb.from('team').select('*').order('added_at').then(r=>{TEAM=r.data||TEAM;if(!$('dlg').open)render()});return}
   if(p.eventType==='DELETE')S[k]=S[k].filter(x=>x.id!==p.old.id);
   else{const a=S[k],i=a.findIndex(x=>x.id===p.new.id);i<0?a.push(p.new):a.splice(i,1,p.new)}
-  if(!$('dlg').open)render();
+  if(!$('dlg').open&&!(document.activeElement&&document.activeElement.classList.contains('odo')))render();
  });
  live.subscribe();
 }
@@ -422,6 +424,67 @@ function exportRepairs(){
  const rows=S.repairs.filter(x=>!x.out_at);
  dlCsv(`romana-under-repair-${today()}.csv`,[['Vehicle','Depot','Coordinator','Workshop','Complaint','Date in','Days in workshop','Ideal days','Ageing','Promised date','Original ETA','Times changed','Days slipped','Remarks'].map(csvCell).join(','),...rows.map(r=>{const v=vByPlate(r.plate),d=wsDays(r),e=etaInfo(r);return [r.plate,grp(v),v&&v.coordinator,r.workshop,r.complaint,ld(r.in_at),d,r.ideal_days,bracket(d),r.promised_date||'TBC',e.orig,e.rev,e.slip,r.remarks].map(csvCell).join(',')})]);
 }
+/* ---------- odometer and mileage ---------- */
+let OM=MON;
+const prevMonth=m=>{const [y,mo]=m.split('-').map(Number);const d=new Date(y,mo-2,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`};
+const odoOf=(pl,m)=>S.odometer.find(o=>o.month===m&&String(o.plate).toUpperCase()===String(pl).toUpperCase());
+function mileRows(m){
+ const fuel={};for(const f of S.fuel)if(String(f.date||'').startsWith(m)){const k=String(f.plate).toUpperCase();const o=fuel[k]??={l:0,a:0};o.l+=num(f.litres);o.a+=num(f.amount)}
+ for(const e of S.expenses)if(e.category==='Fuel'&&String(e.date||'').startsWith(m)){const k=String(e.plate).toUpperCase();(fuel[k]??={l:0,a:0}).a+=num(e.amount)}
+ const tc={};for(const c of monthCosts(m))tc[String(c.plate).toUpperCase()]=c.total;
+ const pm=prevMonth(m);
+ return S.vehicles.filter(v=>v.status!=='Sold'&&(!Q.depot||v.depot===Q.depot)&&(!Q.q||[v.plate,v.make,v.model,v.coordinator].join(' ').toLowerCase().includes(Q.q.toLowerCase())))
+  .sort((a,b)=>grp(a).localeCompare(grp(b))||String(a.plate).localeCompare(String(b.plate),undefined,{numeric:true}))
+  .map(v=>{const k=String(v.plate).toUpperCase(),o=odoOf(v.plate,m),prev=odoOf(v.plate,pm);
+   const st=o&&o.start_km!=null?num(o.start_km):null,en=o&&o.end_km!=null?num(o.end_km):null;
+   const kmr=st!=null&&en!=null&&en>=st?en-st:null;
+   const f=fuel[k]||{l:0,a:0},lit=f.l||num(o&&o.litres);
+   return {v,o,prevEnd:prev&&prev.end_km!=null?num(prev.end_km):null,st,en,kmr,lit,fuelAmt:f.a,fromBills:!!f.l,kpl:kmr&&lit?kmr/lit:null,cpk:kmr&&f.a?f.a/kmr:null,tpk:kmr&&tc[k]?tc[k]/kmr:null}});
+}
+function vMileage(){
+ const rows=mileRows(OM),done=rows.filter(r=>r.kmr!=null),km=done.reduce((s,r)=>s+r.kmr,0),lit=done.reduce((s,r)=>s+(r.kpl?r.lit:0),0);
+ const avgByType={};for(const r of done.filter(r=>r.kpl)){const t=r.v.type||'';const o=avgByType[t]??={k:0,l:0};o.k+=r.kmr;o.l+=r.lit}
+ const low=r=>{const a=avgByType[r.v.type||''];return r.kpl&&a&&a.l&&r.kpl<0.85*(a.k/a.l)};
+ const mlabel=new Date(OM+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+ const f1=x=>x==null?'':x.toLocaleString('en-AE',{maximumFractionDigits:1});
+ return `<h1>Odometer and mileage, ${esc(mlabel)}</h1><p class="sub">Enter each vehicle's reading at the start and end of the month. Kilometres run, km per litre and cost per km are worked out from the fuel bills for the month. The start reading is suggested from last month's end reading.</p>
+ <div class="bar"><input id="omon" type="month" value="${esc(OM)}" style="width:auto" aria-label="Month">
+ <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select>
+ <input class="grow" id="q" type="search" placeholder="Search plate, model, coordinator…" value="${esc(Q.q)}" aria-label="Search">
+ <button type="button" data-expodo>Export</button>${readOnly?'':`<button type="button" data-impodo>Import readings CSV</button><button type="button" class="pri" data-saveodo>Save all changes</button>`}</div>
+ <div class="kpis"><div class="kpi"><small>Vehicles with both readings</small><b>${done.length}</b><small>of ${rows.length}</small></div><div class="kpi"><small>Kilometres run</small><b>${esc(km.toLocaleString('en-AE'))}</b></div><div class="kpi"><small>Fuel litres</small><b>${esc(Math.round(lit).toLocaleString('en-AE'))}</b></div><div class="kpi"><small>Fleet average</small><b>${lit?esc(f1(km/lit)):'–'}</b><small>km per litre</small></div><div class="kpi"><small>Below type average</small><b>${done.filter(low).length}</b><small>15% or more</small></div></div>
+ <div class="scroll"><table id="odotab"><thead><tr><th>Vehicle</th><th>Depot</th><th>Type / model</th><th class="n">Start km</th><th class="n">End km</th><th class="n">Km run</th><th class="n">Litres</th><th class="n">Km / litre</th><th class="n">Fuel cost</th><th class="n">Fuel / km</th><th class="n">All costs / km</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="b">${esc(r.v.plate)}</td><td>${esc(grp(r.v))}</td><td>${esc([r.v.type,r.v.model].filter(Boolean).join(' · '))}</td>
+ <td class="n"><input class="odo" data-pl="${esc(r.v.plate)}" data-f="start_km" type="number" inputmode="numeric" style="width:120px;min-height:36px;text-align:right" value="${r.st!=null?esc(r.st):''}" placeholder="${r.prevEnd!=null?esc(r.prevEnd):''}" ${readOnly?'readonly':''} aria-label="Start km ${esc(r.v.plate)}"></td>
+ <td class="n"><input class="odo" data-pl="${esc(r.v.plate)}" data-f="end_km" type="number" inputmode="numeric" style="width:120px;min-height:36px;text-align:right" value="${r.en!=null?esc(r.en):''}" ${readOnly?'readonly':''} aria-label="End km ${esc(r.v.plate)}"></td>
+ <td class="n">${r.kmr!=null?esc(r.kmr.toLocaleString('en-AE')):r.st!=null&&r.en!=null?'<span class="due hot">End below start</span>':''}</td>
+ <td class="n">${r.fromBills?esc(f1(r.lit)):`<input class="odo" data-pl="${esc(r.v.plate)}" data-f="litres" type="number" step="any" style="width:90px;min-height:36px;text-align:right" value="${r.o&&r.o.litres!=null?esc(r.o.litres):''}" ${readOnly?'readonly':''} aria-label="Litres ${esc(r.v.plate)}">`}</td>
+ <td class="n ${low(r)?'due hot':''}">${f1(r.kpl)}</td><td class="n">${r.fuelAmt?esc(aed(r.fuelAmt)):''}</td><td class="n">${r.cpk!=null?'AED '+r.cpk.toFixed(2):''}</td><td class="n">${r.tpk!=null?'AED '+r.tpk.toFixed(2):''}</td></tr>`).join('')}</tbody></table></div>
+ <p class="note">Litres come from the Fuel page for this month. Where no fuel bills are entered, type the month's litres in the Litres box. Orange km per litre is 15% or more below the average for that vehicle type. Saving an end reading higher than the vehicle's odometer also updates the vehicle.</p>`;
+}
+async function saveOdo(){
+ const ch={};document.querySelectorAll('#odotab input.odo').forEach(i=>{const o=odoOf(i.dataset.pl,OM),cur=o&&o[i.dataset.f]!=null?String(num(o[i.dataset.f])):'';if(i.value.trim()!==cur)(ch[i.dataset.pl]??={})[i.dataset.f]=i.value.trim()});
+ const pls=Object.keys(ch);if(!pls.length){toast('No changes to save.');return}
+ let n=0;toast(`Saving ${pls.length} vehicles…`);
+ for(const pl of pls){const o=odoOf(pl,OM)||{plate:pl,month:OM};const rec={...o,...ch[pl]};
+  if(!o.id&&ch[pl].start_km===undefined){const prev=odoOf(pl,prevMonth(OM));if(prev&&prev.end_km!=null)rec.start_km=prev.end_km}
+  try{await put('odometer',rec);n++;const v=vByPlate(pl);if(v&&rec.end_km!==''&&rec.end_km!=null&&num(rec.end_km)>num(v.odo))await put('vehicles',{...v,odo:num(rec.end_km)})}catch(_){break}}
+ toast(`Saved readings for ${n} vehicles.`);
+}
+async function importOdo(file){
+ const rows=parseCsv(await file.text());if(rows.length<2){toast('That file has no rows.');return}
+ const h=rows[0].map(x=>x.toLowerCase().replace(/[^a-z]/g,''));
+ const ix=k=>h.findIndex(x=>k.some(y=>x.startsWith(y)));
+ const ip=ix(['plate','vehicle']),is=ix(['start','opening','first']),ie=ix(['end','closing','last']),il=ix(['litre','liter','fuel']),im=ix(['month']);
+ if(ip<0||(is<0&&ie<0)){toast('The CSV needs a Plate column and Start km and/or End km columns.');return}
+ let n=0,skip=0;
+ for(const r of rows.slice(1)){const pl=String(r[ip]||'').trim().toUpperCase();if(!pl)continue;if(!vByPlate(pl)){skip++;continue}
+  const m=im>=0&&/^\d{4}-\d{2}$/.test(String(r[im]).trim())?String(r[im]).trim():OM;
+  const o=odoOf(pl,m)||{plate:pl,month:m},rec={...o};
+  const nm=x=>String(x||'').replace(/,/g,'').trim();
+  if(is>=0&&nm(r[is]))rec.start_km=nm(r[is]);if(ie>=0&&nm(r[ie]))rec.end_km=nm(r[ie]);if(il>=0&&nm(r[il]))rec.litres=nm(r[il]);
+  try{await put('odometer',rec);n++}catch(_){break}}
+ toast(`Imported ${n} readings${skip?`, ${skip} plates not in the fleet list skipped`:''}.`);
+}
 function vTyres(){
  const f=coll=>sorted(coll,S[coll].filter(r=>matches(r,coll)));
  return `<h1>Tyres</h1><p class="sub">Tyre fitments by position and serial number, plus punctures, balancing, alignment and other tyre work, each with the odometer reading.</p>
@@ -480,7 +543,7 @@ function render(){
  nav();const m=$('main');
  m.innerHTML=view==='dashboard'?vDash():view==='renewals'?vRenewals():view==='team'?vTeam():
   view==='vehicles'?vList('vehicles','Vehicles','Every vehicle with depot, driver, status and document expiries. Select a row to edit it and see its history.',readOnly?'':`<button type="button" data-imp>Import CSV</button>`):
-  view==='costs'?vCosts():view==='tyres'?vTyres():view==='repairs'?vRepairs():view==='availability'?vAvailability():
+  view==='costs'?vCosts():view==='tyres'?vTyres():view==='repairs'?vRepairs():view==='mileage'?vMileage():view==='availability'?vAvailability():
   view==='documents'?vList('documents','Permits and documents','Every permit, pass and document per vehicle, each with its own expiry. A vehicle can have as many as it needs; all of them feed the Renewals page and the daily reminder email.'):
   view==='expenses'?vExpenses():
   view==='jobs'?vList('jobs','Workshop jobs','Services, repairs, tyres and accident work with PR and PO references.'):
@@ -493,6 +556,7 @@ function render(){
  const fst=$('fst');if(fst)fst.onchange=()=>{Q.status=fst.value;render()};
  const fw=$('fwin');if(fw)fw.onchange=()=>{Q.win=fw.value;render()};
  const fm=$('fmon');if(fm)fm.onchange=()=>{if(fm.value){CM=fm.value;render()}};
+ const om=$('omon');if(om)om.onchange=()=>{if(om.value){OM=om.value;render()}};
  const am=$('amon');if(am)am.onchange=()=>{if(am.value){AM=am.value;render()}};
  const em=$('emon');if(em)em.onchange=()=>{EF.month=em.value;render()};
  const ept=$('ept');if(ept)ept.onchange=()=>{EF.pt=ept.value;render()};
@@ -591,6 +655,7 @@ $('csvIn').onchange=async()=>{
  toast(`Imported ${n} vehicles. Existing plates were updated.`);
 };
 
+$('odoIn').onchange=async()=>{const f=$('odoIn').files[0];$('odoIn').value='';if(f)await importOdo(f)};
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
  const t=e.target.closest('button,[data-open]');if(!t)return;
@@ -608,6 +673,9 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.sendws!==undefined)openForm('repairs',{in_at:new Date().toISOString()});
  else if(t.dataset.fixws){const v=S.vehicles.find(x=>x.id===t.dataset.fixws);if(v)openForm('repairs',{plate:v.plate,in_at:new Date().toISOString()})}
  else if(t.dataset.expgrid!==undefined)exportGrid();
+ else if(t.dataset.saveodo!==undefined){t.disabled=true;await saveOdo();t.disabled=false}
+ else if(t.dataset.impodo!==undefined)$('odoIn').click();
+ else if(t.dataset.expodo!==undefined){const rows=mileRows(OM);dlCsv(`romana-odometer-mileage-${OM}.csv`,[['Plate','Depot','Type','Model','Month','Start km','End km','Km run','Litres','Km per litre','Fuel cost','Fuel cost per km','All costs per km'].map(csvCell).join(','),...rows.map(r=>[r.v.plate,grp(r.v),r.v.type,r.v.model,OM,r.st??'',r.en??'',r.kmr??'',r.lit||'',r.kpl?r.kpl.toFixed(2):'',r.fuelAmt||'',r.cpk?r.cpk.toFixed(2):'',r.tpk?r.tpk.toFixed(2):''].map(csvCell).join(','))])}
  else if(t.dataset.expwsrep!==undefined)exportRepairs();
  else if(t.dataset.del!==undefined){
   if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Confirm delete';t.classList.add('warn');return}
