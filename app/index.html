@@ -125,6 +125,7 @@ const REG_CATS=new Set(['Permit','Vehicle Renewal','Vehicle Passing','Vehicle Tr
 const TYRE_CATS=new Set(['Tire Purchase','Tire Puncture','Tire Services']);
 const PAYTYPES=['Petty cash','Company card'];
 const SCH={
+ repairs:{one:'workshop entry',f:[['plate','Plate no.','plate',1],['in_at','Date and time in','datetime',1],['workshop','Workshop','ws'],['complaint','Complaint / work description','area'],['promised_date','Promised delivery date (leave blank if TBC)','date'],['ideal_days','Ideal days (company standard)','num'],['remarks','Status remarks (e.g. Parts pending, Pending approval)'],['odo','Odometer, km','num']]},
  vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold']],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
  jobs:{one:'workshop job',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['kind','Job type',['Service','Repair','Tyres','Accident','Inspection','Bodywork','Other']],['vendor','Vendor / garage'],['odo','Odometer, km','num'],['cost','Cost, AED','num'],['pr','PR no.'],['po','PO no.'],['status','Status',['Open','Awaiting approval','Approved','Closed']],['description','Description','area']]},
  fuel:{one:'fuel entry',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['litres','Litres','num'],['amount','Amount, AED','num',1],['odo','Odometer, km','num'],['mode','Paid by',['Fuel card','Petty cash']],['station','Station'],['ref','Bill / ref no.']]},
@@ -134,8 +135,8 @@ const SCH={
  tyre_events:{one:'tyre service',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['event','Service',['Puncture repair','Wheel balancing','Wheel alignment','Tyre rotation','Pressure check','Tyre removed','Other']],['km','Odometer, km','num'],['position','Position',['Front left','Front right','Rear left outer','Rear left inner','Rear right outer','Rear right inner','2nd axle left outer','2nd axle left inner','2nd axle right outer','2nd axle right inner','Spare','All tyres','Other']],['serial_no','Tyre serial no.'],['vendor','Vendor'],['cost','Cost, AED (leave blank if entered in Expenses)','num'],['notes','Notes','area']]},
  fines:{one:'fine',f:[['plate','Plate no.','plate',1],['date','Offence date','date',1],['authority','Authority',['Dubai Police','RTA','Sharjah Police','Ajman Police','Abu Dhabi Police','Other']],['tc','T.C. no.'],['ticket','Ticket no.'],['offence','Offence'],['driver','Driver'],['amount','Amount, AED','num',1],['points','Black points','num'],['status','Status',['Unpaid','Paid','Recovered from driver','Disputed']]]}
 };
-const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['jobs','Workshop'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['team','Team']];
-const S={vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
+const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['team','Team']];
+const S={repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
 const Q={q:'',depot:'',status:'',win:'30'};
 let readOnly=false,view='dashboard';
 const $=id=>document.getElementById(id);
@@ -176,10 +177,12 @@ const pill=s=>s?`<span class="pill ${HOT.includes(s)?'hot':OK.includes(s)?'ok':'
 const CFG=window.RGC_CONFIG||{};
 const sb=window.supabase&&CFG.supabaseUrl?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
 let TEAM=[],SET={reminder_days:30},ME='';
-const NUMF=new Set(['year','shutters','odo','next_svc_km','cost','litres','amount','points','spread_months']);
+const EXTRA={repairs:['out_at','original_eta','eta_history','source']};
+const NUMF=new Set(['ideal_days','year','shutters','odo','next_svc_km','cost','litres','amount','points','spread_months']);
 function clean(coll,rec){
  const b={};
  for(const[k,,t]of SCH[coll].f){let v=rec[k];if(v===undefined)continue;if(v===''||v===null){b[k]=null;continue}if(t==='num'||NUMF.has(k))v=num(v);b[k]=v}
+ for(const k of EXTRA[coll]||[])if(rec[k]!==undefined)b[k]=rec[k]===''?null:rec[k];
  if(rec.id)b.id=rec.id;return b;
 }
 async function put(coll,rec){
@@ -199,7 +202,7 @@ async function loadAll(){
  for(const k in S){let all=[],from=0,bad=false;for(;;){const {data,error}=await sb.from(k).select('*').range(from,from+999);if(error){if(['vehicles','jobs','fuel','fines'].includes(k))throw error;bad=true;break}all=all.concat(data);if(data.length<1000)break;from+=1000}S[k]=all;if(bad)missing.push(k)}
  const t=await sb.from('team').select('*').order('added_at');TEAM=t.data||[];
  const st=await sb.from('settings').select('*').eq('id',1).maybeSingle();if(st.data)SET=st.data;
- $('sync').textContent=missing.length?'Setup needed: run 03_permits_expenses_tyres.sql in Supabase':'Live · '+ME;render();
+ $('sync').textContent=missing.length?'Setup needed: run the latest SQL files in Supabase ('+missing.join(', ')+')':'Live · '+ME;render();
 }
 let live=null;
 function subscribe(){
@@ -222,7 +225,7 @@ function nav(){
  const over=renewals().filter(r=>r.d<0).length;
  const open=S.jobs.filter(j=>j.status&&j.status!=='Closed').length;
  const unpaid=S.fines.filter(f=>f.status==='Unpaid').length;
- const ct={renewals:over,jobs:open,fines:unpaid};
+ const ct={renewals:over,jobs:open,fines:unpaid,repairs:S.repairs.filter(x=>!x.out_at).length};
  $('nav').innerHTML=VIEWS.map(([k,l])=>`<a href="#${k}" ${view===k?'aria-current="page"':''}>${l}${ct[k]?`<span class="ct">${ct[k]}</span>`:''}</a>`).join('');
 }
 
@@ -325,6 +328,100 @@ function vExpenses(){
  <h2 style="margin-top:32px">All bills</h2>${table('expenses',rows)}`;
 }
 function dlCsv(name,lines){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+lines.join('\n')],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+/* ---------- workshop downtime ---------- */
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const ld=iso=>{if(!iso)return '';const d=new Date(iso);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const toLocalInput=iso=>{if(!iso)return '';const d=new Date(iso);if(isNaN(d))return '';return ld(iso)+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const fdt=iso=>iso?new Date(iso).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const durTxt=ms=>{const h=Math.max(0,ms)/36e5;return h<48?`${Math.round(h)} hours`:`${(h/24).toFixed(1)} days`};
+const openRepair=pl=>S.repairs.find(x=>!x.out_at&&(x.plate||'').toUpperCase()===String(pl||'').toUpperCase());
+const dayDiff=(a,b)=>Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5);
+const wsDays=r=>dayDiff(ld(r.in_at),r.out_at?ld(r.out_at):today());
+const bracket=d=>d<=7?'0–7 days':d<=15?'8–15 days':d<=30?'16–30 days':d<=60?'31–60 days':'Above 60 days';
+const BR=['0–7 days','8–15 days','16–30 days','31–60 days','Above 60 days'];
+const grp=v=>v?((v.category==='SB'?'SB-':'')+(v.depot||'')):'';
+function etaInfo(r){
+ const h=Array.isArray(r.eta_history)?r.eta_history:[];const orig=r.original_eta||null;
+ const end=r.out_at?ld(r.out_at):(r.promised_date||null);
+ const slip=orig&&end?dayDiff(orig,end):null;
+ const st=r.out_at?'Delivered':!r.promised_date?'ETA not confirmed':r.promised_date<today()?'Overdue':'On track';
+ return {orig,slip,rev:Math.max(0,h.length-1),hist:h.map(x=>x.eta?fd(x.eta).slice(0,6):'TBC').join(' → '),st};
+}
+function repairInfo(r){const e=etaInfo(r);return `<div class="hist"><h2>Downtime and delivery</h2><ul class="list"><li><span>Time in workshop</span><span>${esc(durTxt((r.out_at?new Date(r.out_at):new Date())-new Date(r.in_at)))}${r.out_at?'':' so far'}</span></li><li><span>Original promised date</span><span>${e.orig?esc(fd(e.orig)):'Not given'}</span></li><li><span>Promised date changes</span><span>${e.rev}</span></li><li><span>History</span><span>${esc(e.hist||'None')}</span></li>${e.slip!==null?`<li><span>Slippage vs original</span><span class="due ${e.slip>0?'hot':''}">${e.slip} days</span></li>`:''}${r.out_at?`<li><span>Delivered</span><span>${esc(fdt(r.out_at))}</span></li>`:''}</ul></div>`}
+function openRelease(rep,pv){
+ cur={coll:'repairs',rec:rep,mode:'release',pv};const e=etaInfo(rep);
+ $('frm').innerHTML=`<div class="dh"><h2 style="margin:0">${esc(rep.plate)} delivered from workshop</h2><button type="button" data-close aria-label="Close">Close</button></div>
+ <div class="grid"><label>Actual delivery date and time *<input id="r_out" type="datetime-local" required value="${esc(toLocalInput(new Date().toISOString()))}"></label><label>Remarks<input id="r_rem" value="${esc(rep.remarks||'')}"></label></div>
+ <div class="hist"><ul class="list"><li><span>Workshop</span><span>${esc(rep.workshop||'Not recorded')}</span></li><li><span>Complaint</span><span>${esc(rep.complaint||'')}</span></li><li><span>In since</span><span>${esc(fdt(rep.in_at))}</span></li><li><span>Promised date</span><span>${rep.promised_date?esc(fd(rep.promised_date)):'TBC'}${e.orig&&e.orig!==rep.promised_date?' (originally '+esc(fd(e.orig))+')':''}</span></li></ul></div>
+ ${pv?`<p class="note" style="padding:0 20px">Saving also changes ${esc(pv.plate)} to <b>${esc(pv.status||'Active')}</b>.</p>`:''}
+ <div class="df"><span></span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">Save delivery</button></span></div>`;
+ $('dlg').showModal();
+}
+function groupStats(rows,key){const m={};for(const r of rows){const k=key(r)||'Not recorded';const o=m[k]??={n:0,sum:0,max:0,o30:0,o60:0};const d=wsDays(r);o.n++;o.sum+=d;o.max=Math.max(o.max,d);if(d>30)o.o30++;if(d>60)o.o60++}
+ return Object.entries(m).sort((a,b)=>b[1].n-a[1].n)}
+function statTable(title,rows,total){return `<div class="card"><h2>${title}</h2><table class="stack"><thead><tr><th></th><th class="n">Vehicles</th><th class="n">Avg days</th><th class="n">Max days</th><th class="n">&gt; 30</th><th class="n">&gt; 60</th><th class="n">Share</th></tr></thead><tbody>${rows.map(([k,o])=>`<tr><td class="b">${esc(k)}</td><td class="n">${o.n}</td><td class="n">${Math.round(o.sum/o.n)}</td><td class="n">${o.max}</td><td class="n">${o.o30||''}</td><td class="n">${o.o60||''}</td><td class="n">${Math.round(o.n/total*100)}%</td></tr>`).join('')}</tbody></table></div>`}
+function vRepairs(){
+ const all=S.repairs.filter(x=>!x.out_at);
+ const rows=all.filter(r=>{const v=vByPlate(r.plate);return(!Q.depot||(v&&v.depot===Q.depot))&&(!Q.q||[r.plate,r.workshop,r.complaint,r.remarks,v&&v.coordinator].join(' ').toLowerCase().includes(Q.q.toLowerCase()))}).sort((a,b)=>String(a.in_at).localeCompare(String(b.in_at)));
+ const ds=rows.map(wsDays),n=rows.length,avg=n?Math.round(ds.reduce((a,b)=>a+b,0)/n):0;
+ const missing=S.vehicles.filter(v=>v.status==='In workshop'&&!openRepair(v.plate));
+ const overdue=rows.filter(r=>r.promised_date&&r.promised_date<today()).length,tbc=rows.filter(r=>!r.promised_date).length;
+ return `<h1>${n} vehicle${n===1?'':'s'} under repair${n?`, longest ${Math.max(...ds)} days`:''}</h1><p class="sub">Filled in automatically when a vehicle is set to In workshop. Tap a vehicle to update the promised date or remarks, or to record its delivery.</p>
+ <div class="bar"><input class="grow" id="q" type="search" placeholder="Search plate, workshop, complaint…" value="${esc(Q.q)}" aria-label="Search">
+ <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select>
+ <button type="button" data-expwsrep>Export</button>${readOnly?'':`<button type="button" class="pri" data-sendws>Send vehicle to workshop</button>`}</div>
+ ${missing.length?`<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><b>${missing.length} vehicle${missing.length>1?'s are':' is'} marked In workshop without details:</b> ${missing.map(v=>`<button type="button" data-fixws="${esc(v.id)}" style="margin:4px">${esc(v.plate)}</button>`).join('')}</div>`:''}
+ <div class="kpis"><div class="kpi"><small>In workshop</small><b>${n}</b></div><div class="kpi"><small>Average days</small><b>${avg}</b></div><div class="kpi"><small>Above 30 days</small><b>${ds.filter(d=>d>30).length}</b></div><div class="kpi"><small>Above 60 days</small><b>${ds.filter(d=>d>60).length}</b></div><div class="kpi"><small>Past promised date</small><b>${overdue}</b></div><div class="kpi"><small>Promised date TBC</small><b>${tbc}</b></div></div>
+ ${n?`<table class="stack"><thead><tr><th>Vehicle</th><th>Depot</th><th>Coordinator</th><th>Workshop</th><th>Complaint</th><th>Date in</th><th class="n">Days</th><th>Ageing</th><th>Promised</th><th class="n">Slipped</th><th>Remarks</th></tr></thead><tbody>${rows.map(r=>{const v=vByPlate(r.plate),d=wsDays(r),e=etaInfo(r);return `<tr data-open="repairs" data-id="${esc(r.id)}" tabindex="0"><td class="b">${esc(r.plate)}</td><td>${esc(grp(v))}</td><td>${esc(v&&v.coordinator||'')}</td><td>${esc(r.workshop||'')}</td><td>${esc(r.complaint||'')}</td><td>${esc(fd(ld(r.in_at)))}</td><td class="n ${d>30?'due hot':''}">${d}</td><td>${bracket(d)}</td><td class="due ${e.st==='Overdue'?'hot':''}">${r.promised_date?esc(fd(r.promised_date)):'TBC'}${e.rev?` <span class="pill">${e.rev}× changed</span>`:''}</td><td class="n">${e.slip>0?e.slip+' d':''}</td><td>${esc(r.remarks||'')}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">No vehicles in the workshop.</div>'}
+ ${n?`<div class="cols" style="margin-top:24px">${statTable('By depot',groupStats(rows,r=>grp(vByPlate(r.plate))),n)}${statTable('By workshop',groupStats(rows,r=>r.workshop),n)}</div>
+ <div class="card" style="margin-top:20px"><h2>Ageing</h2>${BR.map(b=>{const c=ds.filter(d=>bracket(d)===b).length;return `<div class="row" style="grid-template-columns:9em minmax(0,1fr) auto"><span>${b}</span><span class="track"><i style="width:${c/n*100}%;background:${b.startsWith('Above')||b.startsWith('31')?'var(--acc)':'var(--ink)'}"></i></span><span class="n">${c}</span></div>`}).join('')}</div>`:''}`;
+}
+/* ---------- availability ---------- */
+let AM=MON;
+const AV_TYPES=new Set(['Truck','Tractor']);
+function availData(m){
+ const fleet=S.vehicles.filter(v=>AV_TYPES.has(v.type)&&v.status!=='Sold');
+ const set=new Set(fleet.map(v=>String(v.plate).toUpperCase()));
+ const reps=S.repairs.filter(r=>set.has(String(r.plate).toUpperCase())).map(r=>({p:String(r.plate).toUpperCase(),a:ld(r.in_at),b:r.out_at?ld(r.out_at):null,r}));
+ const [y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate(),td=today();
+ const days=[];for(let d=1;d<=n;d++){const ds=`${m}-${String(d).padStart(2,'0')}`;const wd=new Date(y,mo-1,d).getDay();days.push({ds,d,wd,off:wd===0,future:ds>td})}
+ const down=(p,ds)=>reps.some(x=>x.p===p&&x.a<=ds&&(!x.b||x.b>ds));
+ const work=days.filter(x=>!x.off&&!x.future);
+ const grid={};for(const v of fleet){const p=String(v.plate).toUpperCase();grid[p]=days.map(x=>x.off?'off':x.future?'':down(p,x.ds)?0:1)}
+ const daily=days.map((x,i)=>{if(x.off||x.future)return {...x};let w=0;for(const v of fleet)if(grid[String(v.plate).toUpperCase()][i]===0)w++;return {...x,ws:w,av:fleet.length-w}});
+ return {fleet,days,work,grid,daily,reps};
+}
+function vAvailability(){
+ const A=availData(AM),F=A.fleet.length,wd=A.daily.filter(x=>x.av!==undefined),W=wd.length;
+ const avgAv=W?wd.reduce((s,x)=>s+x.av,0)/W:0,avgWs=W?wd.reduce((s,x)=>s+x.ws,0)/W:0,lost=wd.reduce((s,x)=>s+x.ws,0);
+ const pct=v=>F?Math.round(v/F*1000)/10+'%':'–';
+ const groups={};A.fleet.forEach(v=>{const g=grp(v)||'Not set';const o=groups[g]??={n:0,lost:0};o.n++;const row=A.grid[String(v.plate).toUpperCase()];o.lost+=row.filter(x=>x===0).length});
+ const gl=Object.entries(groups).sort((a,b)=>b[1].n-a[1].n);
+ const perV=A.fleet.map(v=>({v,d:A.grid[String(v.plate).toUpperCase()].filter(x=>x===0).length})).filter(x=>x.d).sort((a,b)=>b.d-a.d);
+ const ms=new Date(AM+'-01T00:00:00'),me=new Date(ms);me.setMonth(me.getMonth()+1);
+ const hrs=p=>A.reps.filter(x=>x.p===p).reduce((s,x)=>{const a=Math.max(new Date(x.r.in_at),ms),b=Math.min(x.r.out_at?new Date(x.r.out_at):new Date(),me);return s+Math.max(0,b-a)},0)/36e5;
+ const slip=S.repairs.filter(r=>r.original_eta&&((r.out_at&&ld(r.out_at).startsWith(AM))||!r.out_at)).map(r=>({r,e:etaInfo(r)})).filter(x=>x.e.rev>0||x.e.slip>0).sort((a,b)=>(b.e.slip||0)-(a.e.slip||0));
+ const mlabel=ms.toLocaleDateString('en-GB',{month:'long',year:'numeric'}),mx=Math.max(1,...wd.map(x=>x.ws));
+ return `<h1>${W?`${pct(avgAv)} of trucks available on average in ${esc(mlabel)}`:`Vehicle availability, ${esc(mlabel)}`}</h1><p class="sub">Worked out from workshop entries: a truck or tractor is counted unavailable from the day it goes in until the day it is delivered. Sundays are excluded. ${F} vehicles in the count.</p>
+ <div class="bar"><input id="amon" type="month" value="${esc(AM)}" style="width:auto" aria-label="Month"><button type="button" data-expgrid>Export daily 1/0 sheet</button></div>
+ <div class="kpis"><div class="kpi"><small>Fleet in count</small><b>${F}</b></div><div class="kpi"><small>Working days with data</small><b>${W}</b></div><div class="kpi"><small>Avg available / day</small><b>${Math.round(avgAv)}</b><small>${pct(avgAv)}</small></div><div class="kpi"><small>Avg in workshop / day</small><b>${Math.round(avgWs)}</b></div><div class="kpi"><small>Vehicle-days lost</small><b>${lost}</b></div></div>
+ <div class="cols"><div class="card"><h2>Daily trend</h2>${A.daily.filter(x=>!x.future).map(x=>x.off?`<div class="row" style="grid-template-columns:8em minmax(0,1fr) auto;color:var(--mute)"><span>${x.d} ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][x.wd]}</span><span>Off</span><span></span></div>`:`<div class="row" style="grid-template-columns:8em minmax(0,1fr) auto"><span>${x.d} ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][x.wd]}</span><span class="track"><i style="width:${x.ws/mx*100}%;background:var(--acc)"></i></span><span class="n">${x.av} avail · ${x.ws} in WS · ${pct(x.av)}</span></div>`).join('')||'<p class="sub">No days yet.</p>'}</div>
+ <div class="card"><h2>By depot</h2><table class="stack"><thead><tr><th>Depot</th><th class="n">Fleet</th><th class="n">Avg available</th><th class="n">Avg in WS</th><th class="n">Avail %</th><th class="n">Days lost</th></tr></thead><tbody>${gl.map(([g,o])=>{const aw=W?o.lost/W:0;return `<tr><td class="b">${esc(g)}</td><td class="n">${o.n}</td><td class="n">${(o.n-aw).toFixed(1)}</td><td class="n">${aw.toFixed(1)}</td><td class="n">${o.n?Math.round((o.n-aw)/o.n*1000)/10:0}%</td><td class="n">${o.lost||''}</td></tr>`}).join('')}</tbody></table></div></div>
+ <h2 style="margin-top:28px">Downtime per vehicle</h2>${perV.length?`<table class="stack"><thead><tr><th>Vehicle</th><th>Depot</th><th>Coordinator</th><th class="n">Working days down</th><th class="n">Hours in workshop</th><th>Now</th></tr></thead><tbody>${perV.map(({v,d})=>`<tr data-open="vehicles" data-id="${esc(v.id)}" tabindex="0"><td class="b">${esc(v.plate)}</td><td>${esc(grp(v))}</td><td>${esc(v.coordinator||'')}</td><td class="n">${d}</td><td class="n">${Math.round(hrs(String(v.plate).toUpperCase()))}</td><td>${openRepair(v.plate)?'<span class="pill hot">In workshop</span>':'<span class="pill ok">Available</span>'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No downtime this month.</div>'}
+ <h2 style="margin-top:28px">ETA slippage</h2><p class="sub" style="margin-bottom:12px">Vehicles whose promised delivery date moved, still in the workshop or delivered this month.</p>
+ ${slip.length?`<table class="stack"><thead><tr><th>Vehicle</th><th>Workshop</th><th>Complaint</th><th>Original ETA</th><th>Current / actual</th><th class="n">Days slipped</th><th class="n">Times changed</th><th>History</th><th>Status</th></tr></thead><tbody>${slip.map(({r,e})=>`<tr data-open="repairs" data-id="${esc(r.id)}" tabindex="0"><td class="b">${esc(r.plate)}</td><td>${esc(r.workshop||'')}</td><td>${esc(r.complaint||'')}</td><td>${esc(fd(e.orig))}</td><td>${r.out_at?esc(fd(ld(r.out_at))):r.promised_date?esc(fd(r.promised_date)):'TBC'}</td><td class="n ${e.slip>0?'due hot':''}">${e.slip??''}</td><td class="n">${e.rev}</td><td>${esc(e.hist)}</td><td>${e.st==='Overdue'?'<span class="pill hot">Overdue</span>':esc(e.st)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No promised-date changes this month.</div>'}`;
+}
+function exportGrid(){
+ const A=availData(AM);
+ const head=['Plate no.','Depot','Year','Type','Company',...A.days.map(x=>x.d)];
+ const lines=[head.map(csvCell).join(','),...A.fleet.sort((a,b)=>grp(a).localeCompare(grp(b))).map(v=>[v.plate,grp(v),v.year,v.type,v.company,...A.grid[String(v.plate).toUpperCase()].map(x=>x==='off'?'SUNDAY':x)].map(csvCell).join(',')),
+  ['','','','','Available',...A.daily.map(x=>x.av??'')].map(csvCell).join(','),['','','','','In workshop',...A.daily.map(x=>x.ws??'')].map(csvCell).join(',')];
+ dlCsv(`romana-daily-availability-${AM}.csv`,lines);
+}
+function exportRepairs(){
+ const rows=S.repairs.filter(x=>!x.out_at);
+ dlCsv(`romana-under-repair-${today()}.csv`,[['Vehicle','Depot','Coordinator','Workshop','Complaint','Date in','Days in workshop','Ideal days','Ageing','Promised date','Original ETA','Times changed','Days slipped','Remarks'].map(csvCell).join(','),...rows.map(r=>{const v=vByPlate(r.plate),d=wsDays(r),e=etaInfo(r);return [r.plate,grp(v),v&&v.coordinator,r.workshop,r.complaint,ld(r.in_at),d,r.ideal_days,bracket(d),r.promised_date||'TBC',e.orig,e.rev,e.slip,r.remarks].map(csvCell).join(',')})]);
+}
 function vTyres(){
  const f=coll=>sorted(coll,S[coll].filter(r=>matches(r,coll)));
  return `<h1>Tyres</h1><p class="sub">Tyre fitments by position and serial number, plus punctures, balancing, alignment and other tyre work, each with the odometer reading.</p>
@@ -338,7 +435,7 @@ function vDash(){
  if(!S.vehicles.length)return `<h1>Fleet overview</h1><p class="sub">Start by adding vehicles one by one or importing your vehicle list as a CSV.</p><div class="empty" style="margin-top:24px">No vehicles yet.<br><br>${readOnly?'':`<button type="button" class="pri" data-add="vehicles">Add vehicle</button> <button type="button" data-imp>Import CSV</button>`}</div>`;
  const ren=renewals(),over=ren.filter(r=>r.d<0).length,d30=ren.filter(r=>r.d>=0&&r.d<=30).length;
  const act=S.vehicles.filter(v=>v.status!=='Sold');
- const ws=act.filter(v=>v.status==='In workshop'||v.status==='Off-road').length;
+ const ws=act.filter(v=>v.status==='In workshop'||v.status==='Off-road'||openRepair(v.plate)).length;
  const openJ=S.jobs.filter(j=>j.status&&j.status!=='Closed'),awa=openJ.filter(j=>j.status==='Awaiting approval').length;
  const mJ=S.jobs.filter(j=>String(j.date).startsWith(MON)),mF=S.fuel.filter(f=>String(f.date).startsWith(MON));
  const mc=monthCosts(MON),mCost=mc.reduce((s,r)=>s+r.work+r.tyres,0),mFuel=mc.reduce((s,r)=>s+r.fuel,0),mOther=mc.reduce((s,r)=>s+r.exp+r.permits+r.fines,0),mTotal=mc.reduce((s,r)=>s+r.total,0);
@@ -383,7 +480,7 @@ function render(){
  nav();const m=$('main');
  m.innerHTML=view==='dashboard'?vDash():view==='renewals'?vRenewals():view==='team'?vTeam():
   view==='vehicles'?vList('vehicles','Vehicles','Every vehicle with depot, driver, status and document expiries. Select a row to edit it and see its history.',readOnly?'':`<button type="button" data-imp>Import CSV</button>`):
-  view==='costs'?vCosts():view==='tyres'?vTyres():
+  view==='costs'?vCosts():view==='tyres'?vTyres():view==='repairs'?vRepairs():view==='availability'?vAvailability():
   view==='documents'?vList('documents','Permits and documents','Every permit, pass and document per vehicle, each with its own expiry. A vehicle can have as many as it needs; all of them feed the Renewals page and the daily reminder email.'):
   view==='expenses'?vExpenses():
   view==='jobs'?vList('jobs','Workshop jobs','Services, repairs, tyres and accident work with PR and PO references.'):
@@ -396,6 +493,7 @@ function render(){
  const fst=$('fst');if(fst)fst.onchange=()=>{Q.status=fst.value;render()};
  const fw=$('fwin');if(fw)fw.onchange=()=>{Q.win=fw.value;render()};
  const fm=$('fmon');if(fm)fm.onchange=()=>{if(fm.value){CM=fm.value;render()}};
+ const am=$('amon');if(am)am.onchange=()=>{if(am.value){AM=am.value;render()}};
  const em=$('emon');if(em)em.onchange=()=>{EF.month=em.value;render()};
  const ept=$('ept');if(ept)ept.onchange=()=>{EF.pt=ept.value;render()};
  const ecat=$('ecat');if(ecat)ecat.onchange=()=>{EF.cat=ecat.value;render()};
@@ -408,6 +506,8 @@ function field([k,l,t,req],r){
  const v=r[k]??'',id='f_'+k,lab=`${esc(l)}${req?'&nbsp;*':''}`;
  if(t==='sub'){const opts=CATS[r.category]||[];return `<label>${lab}<select id="${id}" name="${k}" ${readOnly?'disabled':''}><option value=""></option>${[...new Set([...opts,...(v&&!opts.includes(v)?[v]:[])])].map(o=>`<option ${v===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`}
  if(Array.isArray(t))return `<label>${lab}<select id="${id}" name="${k}" ${req?'required':''} ${readOnly?'disabled':''}><option value=""></option>${t.map(o=>`<option ${String(v)===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
+ if(t==='datetime')return `<label>${lab}<input id="${id}" name="${k}" type="datetime-local" value="${esc(toLocalInput(v))}" ${req?'required':''} ${readOnly?'readonly':''}></label>`;
+ if(t==='ws')return `<label>${lab}<input id="${id}" name="${k}" list="workshops" value="${esc(v)}" autocomplete="off" ${readOnly?'readonly':''}></label>`;
  if(t==='area')return `<label class="wide">${lab}<textarea id="${id}" name="${k}" ${readOnly?'readonly':''}>${esc(v)}</textarea></label>`;
  const ty=t==='num'?'number" step="any" inputmode="decimal':t==='date'?'date':'text';
  return `<label>${lab}<input id="${id}" name="${k}" type="${ty}" value="${esc(v)}" ${t==='plate'?'list="plates" autocomplete="off"':''} ${req?'required':''} ${readOnly?'readonly':''}></label>`;
@@ -421,12 +521,12 @@ function history(v){
  <h2 style="margin-top:20px">Costs</h2><div class="kpis" style="margin:0 0 12px"><div class="kpi"><small>This month</small><b>${esc(aed(m?m.total:0))}</b></div><div class="kpi"><small>Workshop, all time</small><b>${esc(aed(tot(j,'cost')))}</b><small>${j.length} jobs</small></div><div class="kpi"><small>Tyres, all time</small><b>${esc(aed(tot(ty,'cost')+tot(te,'cost')))}</b><small>${ty.length} fitted · ${te.length} services</small></div><div class="kpi"><small>Fuel, all time</small><b>${esc(aed(tot(u,'amount')))}</b></div><div class="kpi"><small>Expenses, all time</small><b>${esc(aed(tot(e,'amount')))}</b></div></div>
  <h2>Recent history</h2><ul class="list">${ev.map(x=>`<li><span>${fd(x[0])} · ${esc(x[1])}</span><span class="n">${esc(x[2])}</span></li>`).join('')||'<li>No records yet.</li>'}</ul></div>`;
 }
-function openForm(coll,rec){
- cur={coll,rec:rec||{}};const r=cur.rec,isNew=!r.id;
+function openForm(coll,rec,pv){
+ cur={coll,rec:rec||{},pv};const r=cur.rec,isNew=!r.id;
  $('frm').innerHTML=`<div class="dh"><h2 style="margin:0">${isNew?'New '+SCH[coll].one:esc(r.plate||SCH[coll].one)}</h2><button type="button" data-close aria-label="Close">Close</button></div>
- <datalist id="plates">${S.vehicles.map(v=>`<option value="${esc(v.plate)}">`).join('')}</datalist>
- <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${coll==='vehicles'&&!isNew?history(r):''}
- ${readOnly?'':`<div class="df"><span>${isNew?'':`<button type="button" data-del>Delete</button>`}</span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">Save</button></span></div>`}`;
+ <datalist id="plates">${S.vehicles.map(v=>`<option value="${esc(v.plate)}">`).join('')}</datalist><datalist id="workshops">${[...new Set(S.repairs.map(x=>x.workshop).filter(Boolean))].sort().map(w=>`<option value="${esc(w)}">`).join('')}</datalist>
+ <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${coll==='repairs'&&!isNew?repairInfo(r):''}${coll==='vehicles'&&!isNew?history(r):''}${cur.pv?`<p class="note" style="padding:0 20px">Saving this also changes ${esc(cur.pv.plate)} to <b>In workshop</b>.</p>`:''}
+ ${readOnly?'':`<div class="df"><span>${isNew?'':`<button type="button" data-del>Delete</button>`}${coll==='repairs'&&!isNew&&!r.out_at?` <button type="button" data-release>Vehicle delivered</button>`:''}</span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">Save</button></span></div>`}`;
  if(isNew&&coll!=='vehicles'){const d=$('f_date');if(d&&!d.value)d.value=new Date().toISOString().slice(0,10)}
  if(coll==='expenses'){const c=$('f_category'),sc=$('f_sub_category');c.addEventListener('change',()=>{const o=CATS[c.value]||[];sc.innerHTML='<option value=""></option>'+o.map(x=>`<option>${esc(x)}</option>`).join('');if(o.length===1)sc.value=o[0];const sp=$('f_spread_months');if(sp&&!sp.value&&SPREAD_CATS.has(c.value))sp.value='12'})}
  if(coll==='tyres'){const fill=()=>{const pl=($('f_plate').value||'').toUpperCase(),po=$('f_position').value,dt=$('f_date').value;if(!pl||!po)return;
@@ -437,11 +537,35 @@ function openForm(coll,rec){
 }
 $('frm').addEventListener('submit',async e=>{
  e.preventDefault();if(readOnly||!cur)return;
+ const btn=e.submitter;
+ if(cur.mode==='release'){
+  const out=$('r_out').value;if(!out)return;const outIso=new Date(out).toISOString();
+  if(outIso<cur.rec.in_at){toast('Delivery time is before the time in.');return}
+  if(btn)btn.disabled=true;
+  try{const rep={...cur.rec,out_at:outIso,remarks:$('r_rem').value.trim()||cur.rec.remarks||''};await put('repairs',rep);
+   const v=cur.pv||vByPlate(rep.plate);if(v&&(cur.pv||v.status==='In workshop'))await put('vehicles',{...v,status:cur.pv?cur.pv.status:'Active'});
+   $('dlg').close();toast(`${rep.plate} delivered after ${durTxt(new Date(outIso)-new Date(rep.in_at))}.`)}catch(_){if(btn)btn.disabled=false}
+  return;
+ }
  const rec={...cur.rec};
- for(const[k,,t]of SCH[cur.coll].f){const el=$('f_'+k);if(!el)continue;const v=el.value.trim();rec[k]=t==='num'?(v===''?'':num(v)):(t==='plate'?v.toUpperCase():v)}
- if(cur.coll==='vehicles'){rec.plate=String(rec.plate).toUpperCase();if(S.vehicles.some(v=>v.id!==rec.id&&(v.plate||'').toUpperCase()===rec.plate)){toast('That plate number is already in the fleet list.');return}}
- const btn=e.submitter;if(btn)btn.disabled=true;
- try{await put(cur.coll,rec);$('dlg').close();toast(`Saved ${SCH[cur.coll].one}.`)}catch(_){if(btn)btn.disabled=false}
+ for(const[k,,t]of SCH[cur.coll].f){const el=$('f_'+k);if(!el)continue;const v=el.value.trim();rec[k]=t==='num'?(v===''?'':num(v)):t==='plate'?v.toUpperCase():t==='datetime'?(v?new Date(v).toISOString():''):v}
+ if(cur.coll==='vehicles'){rec.plate=String(rec.plate).toUpperCase();if(S.vehicles.some(v=>v.id!==rec.id&&(v.plate||'').toUpperCase()===rec.plate)){toast('That plate number is already in the fleet list.');return}
+  const was=cur.rec.status,now=rec.status,open=openRepair(rec.plate);
+  if(now==='In workshop'&&was!=='In workshop'&&!open){openForm('repairs',{plate:rec.plate,in_at:new Date().toISOString()},rec);return}
+  if(was==='In workshop'&&now!=='In workshop'&&open){openRelease(open,rec);return}
+ }
+ if(cur.coll==='repairs'){
+  const old=cur.rec,hist=Array.isArray(old.eta_history)?[...old.eta_history]:[];
+  const pd=rec.promised_date||null;
+  if(!old.id){if(pd){rec.original_eta=pd;hist.push({eta:pd,at:today()})}}
+  else if((old.promised_date||null)!==pd){hist.push({eta:pd,at:today()});if(!old.original_eta&&pd)rec.original_eta=pd}
+  rec.eta_history=hist;
+  if(!old.id&&openRepair(rec.plate)){toast(`${rec.plate} is already in the workshop.`);return}
+ }
+ if(btn)btn.disabled=true;
+ try{await put(cur.coll,rec);
+  if(cur.coll==='repairs'&&!rec.out_at){if(cur.pv)await put('vehicles',{...cur.pv,status:'In workshop'});else{const v=vByPlate(rec.plate);if(v&&v.status!=='In workshop')await put('vehicles',{...v,status:'In workshop'})}}
+  $('dlg').close();toast(`Saved ${SCH[cur.coll].one}.`)}catch(_){if(btn)btn.disabled=false}
 });
 
 /* ---------- CSV ---------- */
@@ -480,6 +604,11 @@ document.addEventListener('click',async e=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=`rgc-vehicle-cost-${CM}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
  else if(t.dataset.imp!==undefined)$('csvIn').click();
  else if(t.dataset.close!==undefined)$('dlg').close();
+ else if(t.dataset.release!==undefined){const r=cur.rec;$('dlg').close();openRelease(r)}
+ else if(t.dataset.sendws!==undefined)openForm('repairs',{in_at:new Date().toISOString()});
+ else if(t.dataset.fixws){const v=S.vehicles.find(x=>x.id===t.dataset.fixws);if(v)openForm('repairs',{plate:v.plate,in_at:new Date().toISOString()})}
+ else if(t.dataset.expgrid!==undefined)exportGrid();
+ else if(t.dataset.expwsrep!==undefined)exportRepairs();
  else if(t.dataset.del!==undefined){
   if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Confirm delete';t.classList.add('warn');return}
   const {coll,rec}=cur;$('dlg').close();

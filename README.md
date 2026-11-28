@@ -20,6 +20,8 @@ No vehicle data is stored in this repository: plate numbers, chassis numbers and
 
 5. New query again, paste all of `supabase/05_expense_spread.sql`, tap **Run** (spreads permit and renewal costs over the months they cover).
 
+6. New query again, paste all of `supabase/06_repairs.sql`, tap **Run** (vehicles under repair, downtime and availability). Then run the private import file `07_repairs_import.sql` if you have it.
+
 All files are safe to run again; nothing is duplicated.
 
 ### 2. Your login (Supabase → Authentication)
