@@ -24,6 +24,8 @@ No vehicle data is stored in this repository: plate numbers, chassis numbers and
 
 7. New query again, paste all of `supabase/08_odometer.sql`, tap **Run** (monthly odometer readings and mileage).
 
+8. New query again, paste all of `supabase/09_targets_fuelcost.sql`, tap **Run** (ASM route targets and monthly fuel cost). Then run the private import file `10_targets_october_import.sql` if you have it.
+
 All files are safe to run again; nothing is duplicated.
 
 ### 2. Your login (Supabase → Authentication)
