@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RGC Fleet Manager</title>
+<title>Romana Fleet Department</title>
+<link rel="icon" type="image/png" href="favicon.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,7 +21,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(18px,3vw,40px) max(4vw,16px);max-width:1320px;margin:auto}
 header.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding:16px max(4vw,16px);border-bottom:1px solid var(--line);background:var(--panel)}
-.brand{font-weight:600;font-size:18px;letter-spacing:-.01em}.brand span{color:var(--acc)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:600;font-size:18px;letter-spacing:-.01em}[hidden]{display:none!important}.brand img{height:40px;width:auto;display:block}.logo{background:#fff;border-radius:8px;padding:3px 6px}.brand .bt{padding-left:12px;border-left:1px solid var(--line)}
 #sync{font-size:13px;color:var(--mute)}
 nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px max(4vw,16px);border-bottom:1px solid var(--line)}
 nav a{padding:10px 14px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;min-height:44px;display:flex;align-items:center;gap:8px}
@@ -77,8 +78,8 @@ dialog::backdrop{background:#0008}
 @media(prefers-reduced-motion:no-preference){.mk{animation:rise .5s ease-out both}@keyframes rise{from{transform:scaleY(0)}}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
 <body>
-<header class="top"><div class="brand">RGC Fleet<span>.</span> Manager</div><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span id="sync">Connecting…</span><button type="button" id="signout" hidden>Sign out</button></div></header>
-<section id="login" class="band" hidden><div class="card" style="max-width:420px;margin:6vh auto"><h1 style="font-size:30px">Sign in</h1><p class="sub" style="margin-bottom:16px">RGC fleet team only.</p><form id="lform" style="display:grid;gap:12px"><label class="rl">Email<input id="lemail" type="email" autocomplete="username" required></label><label class="rl">Password<input id="lpass" type="password" autocomplete="current-password" required></label><button class="pri" type="submit">Sign in</button><p id="lmsg" class="note" role="status"></p></form><p class="note">No login yet? Ask the fleet manager to add you.</p></div></section>
+<header class="top"><div class="brand"><img class="logo" src="logo.png" alt="Romana" width="83" height="40"><span class="bt">Fleet Department</span></div><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span id="sync">Connecting…</span><button type="button" id="signout" hidden>Sign out</button></div></header>
+<section id="login" class="band" hidden><div class="card" style="max-width:420px;margin:6vh auto"><img class="logo" src="logo.png" alt="Romana" style="height:64px;width:auto;display:block;margin-bottom:16px"><h1 style="font-size:30px">Fleet Department</h1><p class="sub" style="margin-bottom:16px">Sign in. Romana fleet team only.</p><form id="lform" style="display:grid;gap:12px"><label class="rl">Email<input id="lemail" type="email" autocomplete="username" required></label><label class="rl">Password<input id="lpass" type="password" autocomplete="current-password" required></label><button class="pri" type="submit">Sign in</button><p id="lmsg" class="note" role="status"></p></form><p class="note">No login yet? Ask the fleet manager to add you.</p></div></section>
 <nav id="nav"></nav>
 <main class="band" id="main"></main>
 <dialog id="dlg"><form id="frm" method="dialog"></form></dialog>

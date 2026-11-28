@@ -1,4 +1,4 @@
-// Daily fleet reminder email for RGC Fleet Manager.
+// Daily fleet reminder email for the Romana Fleet Department app.
 // Runs on GitHub Actions (see .github/workflows/reminders.yml).
 //
 // Required secrets:
@@ -74,16 +74,16 @@ export function buildReport({ vehicles, team, settings, jobs, documents = [] }) 
     : `Fleet: ${upcoming.length} renewals due within ${window} days`;
 
   const html = `<div style="font-family:Segoe UI,Arial,sans-serif;color:#111">
-<h2 style="margin:0 0 4px">RGC fleet reminders, ${esc(fd(todayStr))}</h2>
+<h2 style="margin:0 0 4px">Romana Fleet Department reminders, ${esc(fd(todayStr))}</h2>
 <p style="margin:0 0 18px;color:#555">${overdue.length} overdue · ${upcoming.length} due within ${window} days · ${service.length} services due · ${approvals.length} jobs awaiting approval</p>
 <h3 style="margin:0">Overdue</h3>${table(H, overdue.map(renRow))}
 <h3 style="margin:0">Due within ${window} days</h3>${table(H, upcoming.map(renRow))}
 <h3 style="margin:0">Service due by odometer</h3>${table(['Plate', 'Depot', 'Odometer', 'Service at', 'Remaining'], service.map(s => [`<b>${esc(plateOf(s.v))}</b>`, esc(s.v.depot), esc(Number(s.v.odo).toLocaleString('en-AE')) + ' km', esc(Number(s.v.next_svc_km).toLocaleString('en-AE')) + ' km', s.left <= 0 ? `<span style="color:#d93a00;font-weight:600">${(-s.left).toLocaleString('en-AE')} km over</span>` : `${s.left.toLocaleString('en-AE')} km`]))}
 <h3 style="margin:0">Workshop jobs awaiting approval</h3>${table(['Date', 'Plate', 'Job', 'Vendor', 'PR', 'Cost'], approvals.map(j => [esc(fd(j.date)), `<b>${esc(j.plate)}</b>`, esc(j.kind || ''), esc(j.vendor || ''), esc(j.pr || ''), esc(aed(j.cost))]))}
-<p style="color:#888;font-size:12px">Sent automatically by RGC Fleet Manager. Change who receives this, or the number of days, on the Team page of the app.</p></div>`;
+<p style="color:#888;font-size:12px">Sent automatically by the Romana Fleet Department app. Change who receives this, or the number of days, on the Team page of the app.</p></div>`;
 
   const line = r => `- ${plateOf(r.v)} | ${r.kind} | ${fd(r.date)} | ${dueTxt(r.d)} | ${r.v.depot || ''}`;
-  const text = [`RGC fleet reminders, ${fd(todayStr)}`, '', 'OVERDUE', ...(overdue.length ? overdue.map(line) : ['None']), '',
+  const text = [`Romana Fleet Department reminders, ${fd(todayStr)}`, '', 'OVERDUE', ...(overdue.length ? overdue.map(line) : ['None']), '',
     `DUE WITHIN ${window} DAYS`, ...(upcoming.length ? upcoming.map(line) : ['None']), '',
     'SERVICE DUE BY ODOMETER', ...(service.length ? service.map(s => `- ${plateOf(s.v)} | ${s.left <= 0 ? -s.left + ' km over' : s.left + ' km left'}`) : ['None']), '',
     'JOBS AWAITING APPROVAL', ...(approvals.length ? approvals.map(j => `- ${j.plate} | ${j.kind || ''} | ${j.vendor || ''} | ${aed(j.cost)}`) : ['None'])].join('\n');
@@ -110,7 +110,7 @@ async function main() {
   const nodemailer = (await import('nodemailer')).default;
   const port = Number(env.SMTP_PORT || 465);
   const tx = nodemailer.createTransport({ host: env.SMTP_HOST || 'smtp.gmail.com', port, secure: port === 465, auth: { user: env.SMTP_USER, pass: env.SMTP_PASS } });
-  const info = await tx.sendMail({ from: `RGC Fleet Manager <${env.SMTP_USER}>`, to: r.to.join(', '), subject: r.subject, text: r.text, html: r.html });
+  const info = await tx.sendMail({ from: `Romana Fleet Department <${env.SMTP_USER}>`, to: r.to.join(', '), subject: r.subject, text: r.text, html: r.html });
   console.log('Sent:', info.messageId);
 }
 
