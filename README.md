@@ -21,17 +21,14 @@ Both files are safe to run again; nothing is duplicated.
 The first person to sign in to the app becomes the first Team member automatically.
 
 ### 3. Publish the app (GitHub → Settings → Pages)
-Add the secrets in step 4 first; the publish step reads the Supabase address and publishable key from them.
-
 Under **Build and deployment → Source**, choose **GitHub Actions**. Then open **Actions → Publish app → Run workflow**.
 The app address appears there, normally `https://abdulllahashraf-ctrl.github.io/rgc-fleet-manager/`.
 
-### 4. Secrets (GitHub → Settings → Secrets and variables → Actions → New repository secret)
+### 4. Reminder email (GitHub → Settings → Secrets and variables → Actions → New repository secret)
 
 | Secret | Value |
 |---|---|
-| `SUPABASE_URL` | Supabase → Project Settings → Data API → **Project URL** |
-| `SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API Keys → **Publishable key** (`sb_publishable_…`) |
+| `SUPABASE_URL` | `https://cfmkbvjqhmahrgmubktl.supabase.co` |
 | `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys → **Secret key** (`sb_secret_…`) |
 | `SMTP_USER` | the Gmail address that sends the reminders |
 | `SMTP_PASS` | a Gmail **App password** for that address (Google Account → Security → 2-Step Verification → App passwords) |
