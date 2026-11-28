@@ -40,11 +40,15 @@ const plateOf = v => [v.code, v.plate].filter(Boolean).join(' ');
 const aed = n => 'AED ' + Number(n || 0).toLocaleString('en-AE', { maximumFractionDigits: 0 });
 const KINDS = { reg_exp: 'Registration', ins_exp: 'Insurance', permit_exp: 'Permit / ITC' };
 
-export function buildReport({ vehicles, team, settings, jobs }) {
+export function buildReport({ vehicles, team, settings, jobs, documents = [] }) {
   const window = Number(settings?.reminder_days) || 30;
   const active = vehicles.filter(v => v.status !== 'Sold');
 
-  const renewals = active.flatMap(v => Object.keys(KINDS).filter(k => v[k]).map(k => ({ v, kind: KINDS[k], date: v[k], d: daysTo(v[k]) })))
+  const byPlate = new Map(vehicles.map(v => [String(v.plate).toUpperCase(), v]));
+  const docs = documents.filter(x => x.expiry).map(x => ({ x, v: byPlate.get(String(x.plate).toUpperCase()) || { plate: x.plate } }))
+    .filter(({ v }) => v.status !== 'Sold')
+    .map(({ x, v }) => ({ v, kind: x.doc_type + (x.doc_no ? ' ' + x.doc_no : ''), date: x.expiry, d: daysTo(x.expiry) }));
+  const renewals = [...active.flatMap(v => Object.keys(KINDS).filter(k => v[k]).map(k => ({ v, kind: KINDS[k], date: v[k], d: daysTo(v[k]) }))), ...docs]
     .filter(r => r.d <= window).sort((a, b) => a.d - b.d);
   const overdue = renewals.filter(r => r.d < 0), upcoming = renewals.filter(r => r.d >= 0);
 
@@ -88,13 +92,14 @@ export function buildReport({ vehicles, team, settings, jobs }) {
 }
 
 async function main() {
-  const [vehicles, team, settingsRows, jobs] = await Promise.all([
+  const [vehicles, team, settingsRows, jobs, documents] = await Promise.all([
     rest('vehicles?select=plate,code,depot,coordinator,status,reg_exp,ins_exp,permit_exp,odo,next_svc_km&limit=10000'),
     rest('team?select=email,name,receives_reminders'),
     rest('settings?select=reminder_days&id=eq.1'),
     rest('jobs?select=date,plate,kind,vendor,pr,cost,status&status=eq.Awaiting%20approval'),
+    rest('documents?select=plate,doc_type,doc_no,expiry&limit=20000').catch(() => []),
   ]);
-  const r = buildReport({ vehicles, team, settings: settingsRows[0], jobs });
+  const r = buildReport({ vehicles, team, settings: settingsRows[0], jobs, documents });
   console.log(`${vehicles.length} vehicles checked. ${r.count} items to report. Recipients: ${r.to.join(', ') || 'none'}`);
 
   if (!r.to.length) { console.log('Nobody is ticked for reminder emails on the Team page. Nothing sent.'); return; }

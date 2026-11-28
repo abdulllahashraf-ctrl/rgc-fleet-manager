@@ -14,7 +14,9 @@ No vehicle data is stored in this repository: plate numbers, chassis numbers and
 1. Open **SQL Editor → New query**, paste all of `supabase/01_schema.sql`, tap **Run**.
 2. New query again, paste the vehicle list file `02_vehicles.sql` (276 vehicles), tap **Run**. This file is kept **outside** this public repository because it holds plate and chassis numbers.
 
-Both files are safe to run again; nothing is duplicated.
+3. New query again, paste all of `supabase/03_permits_expenses_tyres.sql`, tap **Run** (adds Permits, Expenses and Tyres).
+
+All files are safe to run again; nothing is duplicated.
 
 ### 2. Your login (Supabase → Authentication)
 **Authentication → Users → Add user → Create new user**, enter your email and a password, tick **Auto Confirm User**.
