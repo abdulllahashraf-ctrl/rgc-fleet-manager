@@ -87,6 +87,7 @@ dialog::backdrop{background:#0008}
 <script>
 {
 const DEPOTS=['DIP','DIP Plant','Al Mulla','Abu Dhabi','Sharjah','Ajman','Logistics','Manama','HO','Al Ain','Ruwais','Kovilakam','Fujairah'];
+const PERMIT_TYPES=['Registration (Mulkiya)','Insurance','RTA permit','ITC permit','Dubai Municipality permit','Food / water transport permit','Civil Defence','Port / airport pass','Advertisement permit','Salik tag','Darb tag','Other'];
 const CATS={'Mechanical':['Engine','Exhaust','Belt','All Pulleys','Fuel Pump'],
  'Electrical':['Bulb','Horn','Alternator','Sensors','Starter Motor','Ignition System'],
  'Cooling System':['Radiator','Reserve Tank','Fan','Coolant'],
@@ -111,15 +112,23 @@ const CATS={'Mechanical':['Engine','Exhaust','Belt','All Pulleys','Fuel Pump'],
  'Rental Expense':[],
  'Entry pass':['Freezone Entry'],
  'Adhoc Expenses':['Salik','Fire Extinguisher'],
- 'Typing Charges':[]};
+ 'Typing Charges':[],
+ 'Vehicle Renewal':[],
+ 'Vehicle Passing':[],
+ 'Vehicle Transfer':[],
+ 'Vehicle Cancellation':[],
+ 'Permit':PERMIT_TYPES.filter(x=>x!=='Registration (Mulkiya)'),
+ 'Traffic Fine':[]};
+const SPREAD_CATS=new Set(['Permit','Vehicle Renewal']);
+const REG_CATS=new Set(['Permit','Vehicle Renewal','Vehicle Passing','Vehicle Transfer','Vehicle Cancellation']);
 const TYRE_CATS=new Set(['Tire Purchase','Tire Puncture','Tire Services']);
 const PAYTYPES=['Petty cash','Company card'];
 const SCH={
  vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold']],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
  jobs:{one:'workshop job',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['kind','Job type',['Service','Repair','Tyres','Accident','Inspection','Bodywork','Other']],['vendor','Vendor / garage'],['odo','Odometer, km','num'],['cost','Cost, AED','num'],['pr','PR no.'],['po','PO no.'],['status','Status',['Open','Awaiting approval','Approved','Closed']],['description','Description','area']]},
  fuel:{one:'fuel entry',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['litres','Litres','num'],['amount','Amount, AED','num',1],['odo','Odometer, km','num'],['mode','Paid by',['Fuel card','Petty cash']],['station','Station'],['ref','Bill / ref no.']]},
- documents:{one:'permit / document',f:[['plate','Plate no.','plate',1],['doc_type','Type',['Registration (Mulkiya)','Insurance','RTA permit','ITC permit','Dubai Municipality permit','Food / water transport permit','Civil Defence','Port / airport pass','Advertisement permit','Salik tag','Darb tag','Other']],['doc_no','Document / permit no.'],['authority','Issued by'],['issue_date','Issue date','date'],['expiry','Expiry date','date',1],['cost','Renewal cost, AED','num'],['notes','Notes','area']]},
- expenses:{one:'expense',f:[['plate','Plate no.','plate',1],['date','Bill date','date',1],['payment_type','Paid through',PAYTYPES,1],['category','Category',Object.keys(CATS),1],['sub_category','Sub category','sub'],['amount','Amount incl. VAT, AED','num',1],['description','Description'],['vendor','Vendor / shop'],['ref','Bill / invoice no.'],['voucher_no','Petty cash voucher no.'],['odo','Odometer, km','num'],['paid_by','Spent by (staff name)']]},
+ documents:{one:'permit / document',f:[['plate','Plate no.','plate',1],['doc_type','Type',PERMIT_TYPES],['doc_no','Document / permit no.'],['authority','Issued by'],['issue_date','Issue date','date'],['expiry','Expiry date','date',1],['cost','Usual renewal cost, AED (reference)','num'],['notes','Notes','area']]},
+ expenses:{one:'expense',f:[['plate','Plate no.','plate',1],['date','Bill date','date',1],['payment_type','Paid through',PAYTYPES,1],['category','Category',Object.keys(CATS),1],['sub_category','Sub category','sub'],['amount','Amount incl. VAT, AED','num',1],['spread_months','Cost covers (months)',['1','3','6','12','24']],['description','Description'],['vendor','Vendor / shop'],['ref','Bill / invoice no.'],['voucher_no','Petty cash voucher no.'],['odo','Odometer, km','num'],['paid_by','Spent by (staff name)']]},
  tyres:{one:'tyre fitment',f:[['plate','Plate no.','plate',1],['date','Date fitted','date',1],['position','Position',['Front left','Front right','Rear left outer','Rear left inner','Rear right outer','Rear right inner','2nd axle left outer','2nd axle left inner','2nd axle right outer','2nd axle right inner','Spare','Other']],['serial_no','Tyre serial no.'],['brand','Brand'],['size','Size'],['fitted_km','Odometer at fitting, km','num'],['prev_change_date','Previous change date','date'],['prev_change_km','Previous change odometer, km','num'],['cost','Cost, AED (leave blank if entered in Expenses)','num'],['vendor','Vendor'],['notes','Notes','area']]},
  tyre_events:{one:'tyre service',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['event','Service',['Puncture repair','Wheel balancing','Wheel alignment','Tyre rotation','Pressure check','Tyre removed','Other']],['km','Odometer, km','num'],['position','Position',['Front left','Front right','Rear left outer','Rear left inner','Rear right outer','Rear right inner','2nd axle left outer','2nd axle left inner','2nd axle right outer','2nd axle right inner','Spare','All tyres','Other']],['serial_no','Tyre serial no.'],['vendor','Vendor'],['cost','Cost, AED (leave blank if entered in Expenses)','num'],['notes','Notes','area']]},
  fines:{one:'fine',f:[['plate','Plate no.','plate',1],['date','Offence date','date',1],['authority','Authority',['Dubai Police','RTA','Sharjah Police','Ajman Police','Abu Dhabi Police','Other']],['tc','T.C. no.'],['ticket','Ticket no.'],['offence','Offence'],['driver','Driver'],['amount','Amount, AED','num',1],['points','Black points','num'],['status','Status',['Unpaid','Paid','Recovered from driver','Disputed']]]}
@@ -153,7 +162,7 @@ const COLS={
  jobs:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Type',r=>r.kind],['Vendor',r=>r.vendor],['Description',r=>r.description],['PR / PO',r=>[r.pr,r.po].filter(Boolean).join(' / ')],['Status',r=>r.status,'st'],['Cost',r=>aed(r.cost),'n']],
  fuel:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Depot',r=>depotOf(r)],['Paid by',r=>r.mode],['Station',r=>r.station],['Litres',r=>r.litres?num(r.litres).toLocaleString('en-AE'):'','n'],['Odometer',r=>km(r.odo),'n'],['Amount',r=>aed(r.amount),'n']],
  documents:[['Expiry',r=>{const d=days(r.expiry);return {t:r.expiry?fd(r.expiry)+' · '+dueTxt(d):'',hot:d!==null&&d<=30}},'due'],['Plate',r=>r.plate,'b'],['Type',r=>r.doc_type],['Number',r=>r.doc_no],['Issued by',r=>r.authority],['Depot',r=>depotOf(r)],['Cost',r=>aed(r.cost),'n']],
- expenses:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Depot',r=>depotOf(r)],['Paid through',r=>r.payment_type],['Category',r=>r.category],['Sub category',r=>r.sub_category],['Description',r=>[r.description,r.vendor].filter(Boolean).join(' · ')],['Bill / voucher',r=>[r.ref,r.voucher_no].filter(Boolean).join(' / ')],['Amount',r=>aed(r.amount),'n']],
+ expenses:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Depot',r=>depotOf(r)],['Paid through',r=>r.payment_type],['Category',r=>r.category],['Sub category',r=>r.sub_category],['Description',r=>[r.description,r.vendor].filter(Boolean).join(' · ')],['Bill / voucher',r=>[r.ref,r.voucher_no].filter(Boolean).join(' / ')],['Covers',r=>num(r.spread_months)>1?num(r.spread_months)+' months':''],['Amount',r=>aed(r.amount),'n']],
  tyres:[['Fitted',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Position',r=>r.position],['Serial no.',r=>r.serial_no],['Brand / size',r=>[r.brand,r.size].filter(Boolean).join(' ')],['Fitted at',r=>km(r.fitted_km),'n'],['Previous change',r=>[r.prev_change_date?fd(r.prev_change_date):'',r.prev_change_km!=null&&r.prev_change_km!==''?km(r.prev_change_km):''].filter(Boolean).join(' · ')],['Km on old tyre',r=>num(r.fitted_km)&&num(r.prev_change_km)?km(num(r.fitted_km)-num(r.prev_change_km)):'','n'],['Cost',r=>aed(r.cost),'n']],
  tyre_events:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Service',r=>r.event],['Position',r=>r.position],['Serial no.',r=>r.serial_no],['Odometer',r=>km(r.km),'n'],['Vendor',r=>r.vendor],['Cost',r=>aed(r.cost),'n']],
  fines:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Authority',r=>r.authority],['Offence',r=>r.offence],['Driver',r=>r.driver],['Status',r=>r.status,'st'],['Points',r=>r.points||'','n'],['Amount',r=>aed(r.amount),'n']]
@@ -166,7 +175,7 @@ const pill=s=>s?`<span class="pill ${HOT.includes(s)?'hot':OK.includes(s)?'ok':'
 const CFG=window.RGC_CONFIG||{};
 const sb=window.supabase&&CFG.supabaseUrl?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
 let TEAM=[],SET={reminder_days:30},ME='';
-const NUMF=new Set(['year','shutters','odo','next_svc_km','cost','litres','amount','points']);
+const NUMF=new Set(['year','shutters','odo','next_svc_km','cost','litres','amount','points','spread_months']);
 function clean(coll,rec){
  const b={};
  for(const[k,,t]of SCH[coll].f){let v=rec[k];if(v===undefined)continue;if(v===''||v===null){b[k]=null;continue}if(t==='num'||NUMF.has(k))v=num(v);b[k]=v}
@@ -257,23 +266,28 @@ function vRenewals(){
 }
 const inMon=(r,m)=>String(r.date||'').startsWith(m);
 const finesCost=f=>f.status!=='Recovered from driver'&&f.status!=='Disputed'?num(f.amount):0;
+function alloc(r,m){
+ const a=num(r.amount),n=num(r.spread_months);if(!r.date||!a)return 0;
+ if(n<=1)return inMon(r,m)?a:0;
+ const st=new Date(r.date+'T00:00:00Z'),en=new Date(st);en.setUTCMonth(en.getUTCMonth()+n);
+ const ms=new Date(m+'-01T00:00:00Z'),me=new Date(ms);me.setUTCMonth(me.getUTCMonth()+1);
+ const ov=Math.max(0,Math.min(en,me)-Math.max(st,ms));return a*ov/(en-st);
+}
 function monthCosts(m){
  const P={},g=p=>{const k=(p||'').toUpperCase();return P[k]??={plate:p,depot:depotOf({plate:p}),work:0,tyres:0,fuel:0,exp:0,fines:0,permits:0}};
  for(const r of S.jobs)if(inMon(r,m))g(r.plate).work+=num(r.cost);
  for(const r of S.tyres)if(inMon(r,m))g(r.plate).tyres+=num(r.cost);
  for(const r of S.tyre_events)if(inMon(r,m))g(r.plate).tyres+=num(r.cost);
  for(const r of S.fuel)if(inMon(r,m))g(r.plate).fuel+=num(r.amount);
- for(const r of S.expenses)if(inMon(r,m)){const x=g(r.plate);if(r.category==='Fuel')x.fuel+=num(r.amount);else if(TYRE_CATS.has(r.category))x.tyres+=num(r.amount);else x.exp+=num(r.amount)}
- for(const r of S.fines)if(inMon(r,m))g(r.plate).fines+=finesCost(r);
- for(const r of S.documents)if(r.issue_date&&String(r.issue_date).startsWith(m))g(r.plate).permits+=num(r.cost);
+ for(const r of S.expenses){const a=alloc(r,m);if(!a)continue;const x=g(r.plate);if(r.category==='Fuel')x.fuel+=a;else if(TYRE_CATS.has(r.category))x.tyres+=a;else if(REG_CATS.has(r.category))x.permits+=a;else if(r.category==='Traffic Fine')x.fines+=a;else x.exp+=a}
  return Object.values(P).map(x=>({...x,total:x.work+x.tyres+x.fuel+x.exp+x.fines+x.permits})).filter(x=>x.total>0);
 }
 let CM=MON;
 function vCosts(){
  const rows=monthCosts(CM).filter(r=>(!Q.depot||r.depot===Q.depot)&&(!Q.q||String(r.plate).toLowerCase().includes(Q.q.toLowerCase()))).sort((a,b)=>b.total-a.total);
- const sum=k=>rows.reduce((s,r)=>s+r[k],0),K=[['work','Workshop'],['tyres','Tyres'],['fuel','Fuel'],['exp','Expenses'],['permits','Permits'],['fines','Fines']];
+ const sum=k=>rows.reduce((s,r)=>s+r[k],0),K=[['work','Workshop'],['tyres','Tyres'],['fuel','Fuel'],['exp','Other expenses'],['permits','Permits & registration'],['fines','Traffic fines']];
  const mlabel=new Date(CM+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
- return `<h1>Monthly cost per vehicle</h1><p class="sub">Everything spent on each vehicle in ${esc(mlabel)}: workshop jobs, tyres and tyre services, fuel, other expenses, permit renewals issued that month, and fines not recovered from drivers.</p>
+ return `<h1>Monthly cost per vehicle</h1><p class="sub">Cost charged to each vehicle in ${esc(mlabel)}: workshop jobs, tyres, fuel and every expense. Permits and vehicle renewals are spread evenly over the months they cover, so a 12-month permit counts one twelfth of its cost each month. Traffic fines come from the Traffic Fine expense category.</p>
  <div class="bar"><input id="fmon" type="month" value="${esc(CM)}" style="width:auto" aria-label="Month"><input class="grow" id="q" type="search" placeholder="Search plate…" value="${esc(Q.q)}" aria-label="Search">
  <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select><button type="button" data-expcost>Export CSV</button></div>
  <div class="kpis">${K.map(([k,l])=>`<div class="kpi"><small>${l}</small><b>${esc(aed(sum(k)))}</b></div>`).join('')}<div class="kpi"><small>Total, ${rows.length} vehicles</small><b>${esc(aed(sum('total')))}</b></div></div>
@@ -295,7 +309,7 @@ function vExpenses(){
  const byCat={};for(const r of rows){const c=r.category||'Uncategorised';byCat[c]=(byCat[c]||0)+num(r.amount)}
  const cl=Object.entries(byCat).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...cl.map(x=>x[1]));
  const ml=EF.month?new Date(EF.month+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'}):'all months';
- return `<h1>Petty cash and card expenses</h1><p class="sub">Every bill paid by petty cash or company card, booked against a vehicle with its category and sub category. ${esc(ml)}.</p>
+ return `<h1>Petty cash and card expenses</h1><p class="sub">Every bill paid by petty cash or company card, booked against a vehicle with its category and sub category. ${esc(ml)}, full amounts as paid. Permits and renewals are spread over their validity on the Monthly cost page.</p>
  <div class="bar"><input id="emon" type="month" value="${esc(EF.month)}" style="width:auto" aria-label="Month"><button type="button" data-allmon>${EF.month?'All months':'This month'}</button>
  <select id="ept" style="width:auto" aria-label="Paid through"><option value="">Petty cash and card</option>${PAYTYPES.map(x=>`<option ${EF.pt===x?'selected':''}>${x}</option>`).join('')}</select>
  <select id="ecat" style="width:auto" aria-label="Category"><option value="">All categories</option>${Object.keys(CATS).map(x=>`<option ${EF.cat===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
@@ -392,7 +406,7 @@ let cur=null;
 function field([k,l,t,req],r){
  const v=r[k]??'',id='f_'+k,lab=`${esc(l)}${req?'&nbsp;*':''}`;
  if(t==='sub'){const opts=CATS[r.category]||[];return `<label>${lab}<select id="${id}" name="${k}" ${readOnly?'disabled':''}><option value=""></option>${[...new Set([...opts,...(v&&!opts.includes(v)?[v]:[])])].map(o=>`<option ${v===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`}
- if(Array.isArray(t))return `<label>${lab}<select id="${id}" name="${k}" ${req?'required':''} ${readOnly?'disabled':''}><option value=""></option>${t.map(o=>`<option ${v===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
+ if(Array.isArray(t))return `<label>${lab}<select id="${id}" name="${k}" ${req?'required':''} ${readOnly?'disabled':''}><option value=""></option>${t.map(o=>`<option ${String(v)===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
  if(t==='area')return `<label class="wide">${lab}<textarea id="${id}" name="${k}" ${readOnly?'readonly':''}>${esc(v)}</textarea></label>`;
  const ty=t==='num'?'number" step="any" inputmode="decimal':t==='date'?'date':'text';
  return `<label>${lab}<input id="${id}" name="${k}" type="${ty}" value="${esc(v)}" ${t==='plate'?'list="plates" autocomplete="off"':''} ${req?'required':''} ${readOnly?'readonly':''}></label>`;
@@ -413,7 +427,7 @@ function openForm(coll,rec){
  <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${coll==='vehicles'&&!isNew?history(r):''}
  ${readOnly?'':`<div class="df"><span>${isNew?'':`<button type="button" data-del>Delete</button>`}</span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">Save</button></span></div>`}`;
  if(isNew&&coll!=='vehicles'){const d=$('f_date');if(d&&!d.value)d.value=new Date().toISOString().slice(0,10)}
- if(coll==='expenses'){const c=$('f_category'),sc=$('f_sub_category');c.addEventListener('change',()=>{const o=CATS[c.value]||[];sc.innerHTML='<option value=""></option>'+o.map(x=>`<option>${esc(x)}</option>`).join('');if(o.length===1)sc.value=o[0]})}
+ if(coll==='expenses'){const c=$('f_category'),sc=$('f_sub_category');c.addEventListener('change',()=>{const o=CATS[c.value]||[];sc.innerHTML='<option value=""></option>'+o.map(x=>`<option>${esc(x)}</option>`).join('');if(o.length===1)sc.value=o[0];const sp=$('f_spread_months');if(sp&&!sp.value&&SPREAD_CATS.has(c.value))sp.value='12'})}
  if(coll==='tyres'){const fill=()=>{const pl=($('f_plate').value||'').toUpperCase(),po=$('f_position').value,dt=$('f_date').value;if(!pl||!po)return;
   const prev=S.tyres.filter(x=>x.id!==r.id&&(x.plate||'').toUpperCase()===pl&&x.position===po&&(!dt||String(x.date)<dt)).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
   if(prev){if(!$('f_prev_change_date').value)$('f_prev_change_date').value=prev.date||'';if(!$('f_prev_change_km').value&&prev.fitted_km!=null)$('f_prev_change_km').value=prev.fitted_km}};
@@ -460,7 +474,7 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.exp)exportCsv(t.dataset.exp);
  else if(t.dataset.allmon!==undefined){EF.month=EF.month?'':MON;render()}
  else if(t.dataset.exppivot!==undefined){const rows=expRows(),pv=expPivot(rows);dlCsv(`rgc-expenses-by-vehicle-${EF.month||'all'}.csv`,[['Plate','Depot',...pv.cats,'Petty cash','Card','Total'].map(csvCell).join(','),...pv.rows.map(r=>[r.plate,r.depot,...pv.cats.map(c=>r.c[c]||0),r.pc,r.cc,r.total].map(csvCell).join(','))])}
- else if(t.dataset.expdetail!==undefined){const rows=expRows();dlCsv(`rgc-expense-bills-${EF.month||'all'}.csv`,[['Date','Plate','Depot','Paid through','Category','Sub category','Description','Vendor','Bill no.','Voucher no.','Odometer','Spent by','Amount'].map(csvCell).join(','),...rows.map(r=>[r.date,r.plate,depotOf(r),r.payment_type,r.category,r.sub_category,r.description,r.vendor,r.ref,r.voucher_no,r.odo,r.paid_by,num(r.amount)].map(csvCell).join(','))])}
+ else if(t.dataset.expdetail!==undefined){const rows=expRows();dlCsv(`rgc-expense-bills-${EF.month||'all'}.csv`,[['Date','Plate','Depot','Paid through','Category','Sub category','Description','Vendor','Bill no.','Voucher no.','Odometer','Spent by','Covers (months)','Amount'].map(csvCell).join(','),...rows.map(r=>[r.date,r.plate,depotOf(r),r.payment_type,r.category,r.sub_category,r.description,r.vendor,r.ref,r.voucher_no,r.odo,r.paid_by,num(r.spread_months)||1,num(r.amount)].map(csvCell).join(','))])}
  else if(t.dataset.expcost!==undefined){const rows=monthCosts(CM).sort((a,b)=>b.total-a.total);const csv=['Plate,Depot,Workshop,Tyres,Fuel,Expenses,Permits,Fines,Total',...rows.map(r=>[r.plate,r.depot,r.work,r.tyres,r.fuel,r.exp,r.permits,r.fines,r.total].map(csvCell).join(','))].join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=`rgc-vehicle-cost-${CM}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
  else if(t.dataset.imp!==undefined)$('csvIn').click();

@@ -18,6 +18,8 @@ No vehicle data is stored in this repository: plate numbers, chassis numbers and
 
 4. New query again, paste all of `supabase/04_expense_categories.sql`, tap **Run** (petty cash / card expenses with categories).
 
+5. New query again, paste all of `supabase/05_expense_spread.sql`, tap **Run** (spreads permit and renewal costs over the months they cover).
+
 All files are safe to run again; nothing is duplicated.
 
 ### 2. Your login (Supabase → Authentication)
