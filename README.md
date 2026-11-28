@@ -16,6 +16,8 @@ No vehicle data is stored in this repository: plate numbers, chassis numbers and
 
 3. New query again, paste all of `supabase/03_permits_expenses_tyres.sql`, tap **Run** (adds Permits, Expenses and Tyres).
 
+4. New query again, paste all of `supabase/04_expense_categories.sql`, tap **Run** (petty cash / card expenses with categories).
+
 All files are safe to run again; nothing is duplicated.
 
 ### 2. Your login (Supabase → Authentication)
