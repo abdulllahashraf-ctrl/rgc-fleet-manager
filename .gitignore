@@ -1,0 +1,6 @@
+node_modules/
+.env
+app/config.js
+supabase/02_vehicles.sql
+*.xlsx
+*.csv

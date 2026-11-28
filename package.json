@@ -1,0 +1,11 @@
+{
+  "name": "rgc-fleet-manager",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "reminders": "node scripts/send-reminders.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "6.10.1"
+  }
+}

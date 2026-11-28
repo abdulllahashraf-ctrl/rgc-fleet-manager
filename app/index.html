@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RGC Fleet Manager</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working control room tool, calm, exact, no decoration.
+   IDEA: a precision instrument; renewals read off one long dial scale.
+   PICTURE: the 120-day renewal scale with every expiry as a needle mark.
+   COLOUR and TYPE: aluminium, black, one orange pointer; Geist throughout.
+   LAYOUT: tabs, readout above the scale, figures and lists below; tables stack on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1c1d20);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5d6168,#9a9ea6);--line:light-dark(#cfd1d5,#2e3035);--acc:#ff4f00;--ok:light-dark(#1f7a4d,#5cc78f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px);max-width:1320px;margin:auto}
+header.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding:16px max(4vw,16px);border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-weight:600;font-size:18px;letter-spacing:-.01em}.brand span{color:var(--acc)}
+#sync{font-size:13px;color:var(--mute)}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px max(4vw,16px);border-bottom:1px solid var(--line)}
+nav a{padding:10px 14px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;min-height:44px;display:flex;align-items:center;gap:8px}
+nav a[aria-current]{background:var(--ink);color:var(--bg)}
+nav a .ct{font-size:12px;background:var(--acc);color:#fff;border-radius:10px;padding:0 7px}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px;font-weight:600}
+.sub{color:var(--mute);margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0}
+.bar .grow{flex:1 1 220px}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px;width:100%}
+textarea{min-height:80px;resize:vertical}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button,.btn{font:inherit;font-size:15px;font-weight:500;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.warn{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.readout{display:flex;flex-wrap:wrap;gap:8px 40px;align-items:baseline;margin:16px 0 4px}
+.big{font-size:clamp(40px,7vw,64px);font-weight:600;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.big.acc{color:var(--acc)}
+.rl{color:var(--mute);font-size:14px}
+.fig{position:relative;min-height:160px;margin:4px 0 8px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:20px 0}
+.kpi{background:var(--panel);padding:16px}.kpi b{display:block;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.kpi small{color:var(--mute);font-size:13px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;font-size:14px}
+.track{height:12px;background:var(--line);border-radius:3px;overflow:hidden;display:flex}.track i{display:block;height:100%}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#eceef0,#232428)}
+tfoot td{font-weight:600}
+th.n,td.n{text-align:right}
+.b{font-weight:600;white-space:nowrap}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}
+.pill.hot{background:var(--acc);border-color:var(--acc);color:#fff}.pill.ok{color:var(--ok);border-color:currentColor}
+.due{white-space:nowrap}.due.hot{color:var(--acc);font-weight:600}
+.list{list-style:none;margin:0;padding:0}.list li{display:flex;gap:10px;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.list li:last-child{border:0}
+.empty{padding:40px 20px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:10px}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0;width:min(760px,96vw);max-height:92vh}
+dialog::backdrop{background:#0008}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px 16px;padding:18px 20px}
+.grid label{font-size:13px;color:var(--mute);display:flex;flex-direction:column;gap:4px}.grid .wide{grid-column:1/-1}
+.df{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:14px 20px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--bg)}
+.hist{padding:0 20px 18px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:9;font-size:14px;max-width:92vw}
+#toast button{min-height:34px;background:transparent;color:var(--acc);border-color:var(--acc)}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(8em + 12px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack tfoot tr{display:block}.row{grid-template-columns:6em minmax(0,1fr) auto}}
+@media(prefers-reduced-motion:no-preference){.mk{animation:rise .5s ease-out both}@keyframes rise{from{transform:scaleY(0)}}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header class="top"><div class="brand">RGC Fleet<span>.</span> Manager</div><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span id="sync">Connecting…</span><button type="button" id="signout" hidden>Sign out</button></div></header>
+<section id="login" class="band" hidden><div class="card" style="max-width:420px;margin:6vh auto"><h1 style="font-size:30px">Sign in</h1><p class="sub" style="margin-bottom:16px">RGC fleet team only.</p><form id="lform" style="display:grid;gap:12px"><label class="rl">Email<input id="lemail" type="email" autocomplete="username" required></label><label class="rl">Password<input id="lpass" type="password" autocomplete="current-password" required></label><button class="pri" type="submit">Sign in</button><p id="lmsg" class="note" role="status"></p></form><p class="note">No login yet? Ask the fleet manager to add you.</p></div></section>
+<nav id="nav"></nav>
+<main class="band" id="main"></main>
+<dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
+<div id="toast"><span id="tmsg"></span><button type="button" id="tbtn">Undo</button></div>
+<input type="file" id="csvIn" accept=".csv,text/csv" hidden>
+<script>
+{
+const DEPOTS=['DIP','DIP Plant','Al Mulla','Abu Dhabi','Sharjah','Ajman','Logistics','Manama','HO','Al Ain','Ruwais','Kovilakam','Fujairah'];
+const SCH={
+ vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold']],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
+ jobs:{one:'workshop job',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['kind','Job type',['Service','Repair','Tyres','Accident','Inspection','Bodywork','Other']],['vendor','Vendor / garage'],['odo','Odometer, km','num'],['cost','Cost, AED','num'],['pr','PR no.'],['po','PO no.'],['status','Status',['Open','Awaiting approval','Approved','Closed']],['description','Description','area']]},
+ fuel:{one:'fuel entry',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['litres','Litres','num'],['amount','Amount, AED','num',1],['odo','Odometer, km','num'],['mode','Paid by',['Fuel card','Petty cash']],['station','Station'],['ref','Bill / ref no.']]},
+ fines:{one:'fine',f:[['plate','Plate no.','plate',1],['date','Offence date','date',1],['authority','Authority',['Dubai Police','RTA','Sharjah Police','Ajman Police','Abu Dhabi Police','Other']],['tc','T.C. no.'],['ticket','Ticket no.'],['offence','Offence'],['driver','Driver'],['amount','Amount, AED','num',1],['points','Black points','num'],['status','Status',['Unpaid','Paid','Recovered from driver','Disputed']]]}
+};
+const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['jobs','Workshop'],['fuel','Fuel'],['fines','Fines'],['team','Team']];
+const S={vehicles:[],jobs:[],fuel:[],fines:[]};
+const Q={q:'',depot:'',status:'',win:'30'};
+let readOnly=false,view='dashboard';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
+const aed=v=>v===''||v==null?'':'AED '+num(v).toLocaleString('en-AE',{maximumFractionDigits:0});
+const km=v=>v===''||v==null?'':num(v).toLocaleString('en-AE')+' km';
+const T0=new Date();T0.setHours(0,0,0,0);
+const days=d=>d?Math.round((new Date(d+'T00:00:00')-T0)/864e5):null;
+const fd=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'';
+const MON=new Date().toISOString().slice(0,7);
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const vByPlate=p=>S.vehicles.find(v=>(v.plate||'').toUpperCase()===(p||'').toUpperCase());
+const depotOf=r=>r.depot||vByPlate(r.plate)?.depot||'';
+const KINDS={reg_exp:'Registration',ins_exp:'Insurance',permit_exp:'Permit / ITC'};
+const renewals=()=>S.vehicles.filter(v=>v.status!=='Sold').flatMap(v=>Object.keys(KINDS).filter(k=>v[k]).map(k=>({v,k,kind:KINDS[k],date:v[k],d:days(v[k])}))).sort((a,b)=>a.d-b.d);
+const svcDue=()=>S.vehicles.filter(v=>v.status!=='Sold'&&num(v.next_svc_km)>0&&num(v.odo)>=num(v.next_svc_km)-1000).map(v=>({v,left:num(v.next_svc_km)-num(v.odo)})).sort((a,b)=>a.left-b.left);
+const dueTxt=d=>d<0?`${-d} d overdue`:d===0?'Today':`in ${d} d`;
+const nextRen=v=>{const r=Object.keys(KINDS).filter(k=>v[k]).map(k=>({k,d:days(v[k])})).sort((a,b)=>a.d-b.d)[0];return r?{t:`${KINDS[r.k]} ${dueTxt(r.d)}`,hot:r.d<=30}:{t:''}};
+
+const COLS={
+ vehicles:[['Plate',r=>[r.code,r.plate].filter(Boolean).join(' '),'b'],['Type',r=>r.type],['Make / model',r=>[r.make,r.model].filter(Boolean).join(' ')],['Year',r=>r.year||''],['Depot',r=>r.depot],['Coordinator',r=>r.coordinator],['Status',r=>r.status,'st'],['Odometer',r=>km(r.odo),'n'],['Next renewal',r=>nextRen(r),'due']],
+ jobs:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Type',r=>r.kind],['Vendor',r=>r.vendor],['Description',r=>r.description],['PR / PO',r=>[r.pr,r.po].filter(Boolean).join(' / ')],['Status',r=>r.status,'st'],['Cost',r=>aed(r.cost),'n']],
+ fuel:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Depot',r=>depotOf(r)],['Paid by',r=>r.mode],['Station',r=>r.station],['Litres',r=>r.litres?num(r.litres).toLocaleString('en-AE'):'','n'],['Odometer',r=>km(r.odo),'n'],['Amount',r=>aed(r.amount),'n']],
+ fines:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Authority',r=>r.authority],['Offence',r=>r.offence],['Driver',r=>r.driver],['Status',r=>r.status,'st'],['Points',r=>r.points||'','n'],['Amount',r=>aed(r.amount),'n']]
+};
+const TOT={jobs:'cost',fuel:'amount',fines:'amount'};
+const HOT=['In workshop','Off-road','Open','Awaiting approval','Unpaid','Disputed'],OK=['Active','Closed','Paid','Approved','Recovered from driver'];
+const pill=s=>s?`<span class="pill ${HOT.includes(s)?'hot':OK.includes(s)?'ok':''}">${esc(s)}</span>`:'';
+
+/* ---------- storage (Supabase) ---------- */
+const CFG=window.RGC_CONFIG||{};
+const sb=window.supabase&&CFG.supabaseUrl?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
+let TEAM=[],SET={reminder_days:30},ME='';
+const NUMF=new Set(['year','shutters','odo','next_svc_km','cost','litres','amount','points']);
+function clean(coll,rec){
+ const b={};
+ for(const[k]of SCH[coll].f){let v=rec[k];if(v===undefined)continue;if(v===''||v===null){b[k]=null;continue}if(NUMF.has(k))v=num(v);b[k]=v}
+ if(rec.id)b.id=rec.id;return b;
+}
+async function put(coll,rec){
+ const body=clean(coll,rec);
+ const {data,error}=await sb.from(coll).upsert(body).select().single();
+ if(error){toast(error.code==='23505'?'That plate number is already in the fleet list.':'Could not save: '+error.message);throw error}
+ const a=S[coll],i=a.findIndex(x=>x.id===data.id);i<0?a.push(data):a.splice(i,1,data);render();return data.id;
+}
+async function del(coll,id){
+ const {error}=await sb.from(coll).delete().eq('id',id);
+ if(error){toast('Could not delete: '+error.message);throw error}
+ S[coll]=S[coll].filter(x=>x.id!==id);render();
+}
+async function loadAll(){
+ $('sync').textContent='Loading fleet data…';
+ for(const k in S){let all=[],from=0;for(;;){const {data,error}=await sb.from(k).select('*').range(from,from+999);if(error)throw error;all=all.concat(data);if(data.length<1000)break;from+=1000}S[k]=all}
+ const t=await sb.from('team').select('*').order('added_at');TEAM=t.data||[];
+ const st=await sb.from('settings').select('*').eq('id',1).maybeSingle();if(st.data)SET=st.data;
+ $('sync').textContent='Live · '+ME;render();
+}
+let live=null;
+function subscribe(){
+ if(live)return;
+ live=sb.channel('fleet');
+ for(const k of [...Object.keys(S),'team'])live.on('postgres_changes',{event:'*',schema:'public',table:k},p=>{
+  if(k==='team'){sb.from('team').select('*').order('added_at').then(r=>{TEAM=r.data||TEAM;if(!$('dlg').open)render()});return}
+  if(p.eventType==='DELETE')S[k]=S[k].filter(x=>x.id!==p.old.id);
+  else{const a=S[k],i=a.findIndex(x=>x.id===p.new.id);i<0?a.push(p.new):a.splice(i,1,p.new)}
+  if(!$('dlg').open)render();
+ });
+ live.subscribe();
+}
+
+/* ---------- toast ---------- */
+let tt;function toast(m,undo){$('tmsg').textContent=m;$('tbtn').style.display=undo?'':'none';$('tbtn').onclick=()=>{undo&&undo();$('toast').style.display='none'};$('toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('toast').style.display='none',undo?7000:4000)}
+
+/* ---------- nav ---------- */
+function nav(){
+ const over=renewals().filter(r=>r.d<0).length;
+ const open=S.jobs.filter(j=>j.status&&j.status!=='Closed').length;
+ const unpaid=S.fines.filter(f=>f.status==='Unpaid').length;
+ const ct={renewals:over,jobs:open,fines:unpaid};
+ $('nav').innerHTML=VIEWS.map(([k,l])=>`<a href="#${k}" ${view===k?'aria-current="page"':''}>${l}${ct[k]?`<span class="ct">${ct[k]}</span>`:''}</a>`).join('');
+}
+
+/* ---------- filters ---------- */
+function matches(r,coll){
+ if(Q.depot&&depotOf(r)!==Q.depot)return false;
+ if(Q.status&&r.status!==Q.status)return false;
+ if(!Q.q)return true;const q=Q.q.toLowerCase();
+ return SCH[coll].f.some(([k])=>String(r[k]??'').toLowerCase().includes(q));
+}
+function toolbar(coll,extra=''){
+ const st=SCH[coll].f.find(f=>f[0]==='status');
+ return `<div class="bar"><input class="grow" id="q" type="search" placeholder="Search plate, driver, vendor…" value="${esc(Q.q)}" aria-label="Search">
+ <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select>
+ ${st?`<select id="fst" aria-label="Status" style="width:auto"><option value="">All statuses</option>${st[2].map(s=>`<option ${Q.status===s?'selected':''}>${s}</option>`).join('')}</select>`:''}
+ ${extra}<button type="button" data-exp="${coll}">Export CSV</button>${readOnly?'':`<button type="button" class="pri" data-add="${coll}">Add ${SCH[coll].one}</button>`}</div>`;
+}
+
+/* ---------- table ---------- */
+function table(coll,rows){
+ if(!rows.length)return `<div class="empty">${S[coll].length?'Nothing matches these filters.':`No ${SCH[coll].one} records yet.`}${readOnly||S[coll].length?'':`<br><br><button type="button" class="pri" data-add="${coll}">Add ${SCH[coll].one}</button>`}</div>`;
+ const C=COLS[coll],tk=TOT[coll];
+ const cell=(c,r)=>{const v=c[1](r);if(c[2]==='st')return `<td>${pill(v)}</td>`;if(c[2]==='due')return `<td class="due ${v.hot?'hot':''}">${esc(v.t)}</td>`;return `<td class="${c[2]||''}">${esc(v)}</td>`};
+ return `<div class="note" style="margin:0 0 8px">${rows.length} record${rows.length>1?'s':''}</div><table class="stack"><thead><tr>${C.map(c=>`<th class="${c[2]==='n'?'n':''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr data-open="${coll}" data-id="${esc(r.id)}" tabindex="0">${C.map(c=>cell(c,r)).join('')}</tr>`).join('')}</tbody>${tk?`<tfoot><tr><td colspan="${C.length-1}">Total</td><td class="n">${esc(aed(rows.reduce((s,r)=>s+num(r[tk]),0)))}</td></tr></tfoot>`:''}</table>`;
+}
+const sorted=(coll,rows)=>coll==='vehicles'?rows.sort((a,b)=>String(a.plate).localeCompare(String(b.plate),undefined,{numeric:true})):rows.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+
+/* ---------- views ---------- */
+function vList(coll,title,sub,extra){
+ const rows=sorted(coll,S[coll].filter(r=>matches(r,coll)));
+ return `<h1>${title}</h1><p class="sub">${sub}</p>${toolbar(coll,extra)}${table(coll,rows)}`;
+}
+function vRenewals(){
+ const w=Q.win,all=renewals().filter(r=>(!Q.depot||r.v.depot===Q.depot)&&(w==='all'||(w==='over'?r.d<0:r.d<=+w)));
+ const sv=svcDue().filter(s=>!Q.depot||s.v.depot===Q.depot);
+ return `<h1>Renewals and services due</h1><p class="sub">Registration, insurance and permit expiries across the fleet, nearest first.</p>
+ <div class="bar"><select id="fwin" style="width:auto" aria-label="Window">${[['over','Overdue only'],['30','Next 30 days'],['60','Next 60 days'],['90','Next 90 days'],['all','All dates']].map(([v,l])=>`<option value="${v}" ${w===v?'selected':''}>${l}</option>`).join('')}</select>
+ <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select></div>
+ ${all.length?`<table class="stack"><thead><tr><th>Due</th><th>Plate</th><th>Renewal</th><th>Expiry date</th><th>Depot</th><th>Driver</th></tr></thead><tbody>${all.map(r=>`<tr data-open="vehicles" data-id="${esc(r.v.id)}" tabindex="0"><td class="due ${r.d<=30?'hot':''}">${dueTxt(r.d)}</td><td class="b">${esc(r.v.plate)}</td><td>${r.kind}</td><td>${fd(r.date)}</td><td>${esc(r.v.depot)}</td><td>${esc(r.v.driver)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No renewals in this window.</div>`}
+ <h2 style="margin-top:32px">Service due by odometer</h2><p class="sub" style="margin-bottom:12px">Vehicles within 1,000 km of their next service, or past it.</p>
+ ${sv.length?`<table class="stack"><thead><tr><th>Plate</th><th>Depot</th><th class="n">Odometer</th><th class="n">Service at</th><th class="n">Remaining</th></tr></thead><tbody>${sv.map(s=>`<tr data-open="vehicles" data-id="${esc(s.v.id)}" tabindex="0"><td class="b">${esc(s.v.plate)}</td><td>${esc(s.v.depot)}</td><td class="n">${km(s.v.odo)}</td><td class="n">${km(s.v.next_svc_km)}</td><td class="n due ${s.left<=0?'hot':''}">${s.left<=0?`${km(-s.left)} over`:km(s.left)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No services due by odometer.</div>`}`;
+}
+function vDash(){
+ if(!S.vehicles.length)return `<h1>Fleet overview</h1><p class="sub">Start by adding vehicles one by one or importing your vehicle list as a CSV.</p><div class="empty" style="margin-top:24px">No vehicles yet.<br><br>${readOnly?'':`<button type="button" class="pri" data-add="vehicles">Add vehicle</button> <button type="button" data-imp>Import CSV</button>`}</div>`;
+ const ren=renewals(),over=ren.filter(r=>r.d<0).length,d30=ren.filter(r=>r.d>=0&&r.d<=30).length;
+ const act=S.vehicles.filter(v=>v.status!=='Sold');
+ const ws=act.filter(v=>v.status==='In workshop'||v.status==='Off-road').length;
+ const openJ=S.jobs.filter(j=>j.status&&j.status!=='Closed'),awa=openJ.filter(j=>j.status==='Awaiting approval').length;
+ const mJ=S.jobs.filter(j=>String(j.date).startsWith(MON)),mF=S.fuel.filter(f=>String(f.date).startsWith(MON));
+ const mCost=mJ.reduce((s,j)=>s+num(j.cost),0),mFuel=mF.reduce((s,f)=>s+num(f.amount),0);
+ const unp=S.fines.filter(f=>f.status==='Unpaid'),unpA=unp.reduce((s,f)=>s+num(f.amount),0);
+ const by={};for(const d of DEPOTS)by[d]={m:0,f:0};
+ for(const j of mJ){const d=depotOf(j)||'Unassigned';(by[d]??={m:0,f:0}).m+=num(j.cost)}
+ for(const f of mF){const d=depotOf(f)||'Unassigned';(by[d]??={m:0,f:0}).f+=num(f.amount)}
+ const dep=Object.entries(by).filter(([,v])=>v.m+v.f>0).sort((a,b)=>(b[1].m+b[1].f)-(a[1].m+a[1].f));
+ const mx=Math.max(1,...dep.map(([,v])=>v.m+v.f));
+ const soon=ren.filter(r=>r.d<=14).slice(0,8),sv=svcDue().slice(0,5);
+ const mname=new Date().toLocaleDateString('en-GB',{month:'long'});
+ const head=!ren.length?`${act.length} vehicles loaded. Add expiry dates to start tracking renewals`:over?`${over} renewal${over>1?'s are':' is'} overdue, ${d30} more due within 30 days`:d30?`${d30} renewal${d30>1?'s':''} due within 30 days, none overdue`:'All registrations, insurance and permits are clear for 30 days';
+ return `<h1>${head}</h1><p class="sub">${act.length} vehicle${act.length===1?'':'s'} across ${new Set(act.map(v=>v.depot).filter(Boolean)).size} depot${new Set(act.map(v=>v.depot).filter(Boolean)).size===1?'':'s'}. Each mark below is one expiry; orange is overdue.</p>
+ <div class="readout"><div><div class="big acc">${over}</div><div class="rl">overdue</div></div><div><div class="big">${d30}</div><div class="rl">due in 30 days</div></div><div><div class="big">${ren.filter(r=>r.d>30&&r.d<=90).length}</div><div class="rl">due in 31–90 days</div></div></div>
+ <div class="fig" id="scale" role="img" aria-label="Renewal expiries from 30 days ago to 90 days ahead"><svg></svg></div>
+ <div class="kpis">
+  <div class="kpi"><small>Vehicles in use</small><b>${act.length-ws}</b><small>of ${act.length}</small></div>
+  <div class="kpi"><small>Workshop / off-road</small><b>${ws}</b><small>${act.length?Math.round(ws/act.length*100):0}% of fleet</small></div>
+  <div class="kpi"><small>Open workshop jobs</small><b>${openJ.length}</b><small>${awa} awaiting approval</small></div>
+  <div class="kpi"><small>Maintenance, ${mname}</small><b>${esc(aed(mCost))}</b><small>${mJ.length} jobs</small></div>
+  <div class="kpi"><small>Fuel, ${mname}</small><b>${esc(aed(mFuel))}</b><small>${mF.reduce((s,f)=>s+num(f.litres),0).toLocaleString('en-AE')} litres</small></div>
+  <div class="kpi"><small>Unpaid fines</small><b>${esc(aed(unpA))}</b><small>${unp.length} tickets</small></div>
+ </div>
+ <div class="cols">
+  <div class="card"><h2>Spend by depot, ${mname}</h2>${dep.length?dep.map(([d,v])=>`<div class="row"><span>${esc(d)}</span><span class="track"><i style="width:${v.m/mx*100}%;background:var(--ink)"></i><i style="width:${v.f/mx*100}%;background:var(--mute)"></i></span><span class="n">${esc(aed(v.m+v.f))}</span></div>`).join('')+`<div class="note">Dark: maintenance. Grey: fuel.</div>`:'<p class="sub">No maintenance or fuel recorded this month.</p>'}</div>
+  <div class="card"><h2>Act on next</h2><ul class="list">${soon.map(r=>`<li><span><b>${esc(r.v.plate)}</b> · ${r.kind} · ${esc(r.v.depot)}</span><span class="due ${r.d<0?'hot':''}">${dueTxt(r.d)}</span></li>`).join('')}${sv.map(s=>`<li><span><b>${esc(s.v.plate)}</b> · Service · ${esc(s.v.depot)}</span><span class="due ${s.left<=0?'hot':''}">${s.left<=0?km(-s.left)+' over':km(s.left)+' left'}</span></li>`).join('')}${openJ.filter(j=>j.status==='Awaiting approval').slice(0,4).map(j=>`<li><span><b>${esc(j.plate)}</b> · ${esc(j.kind||'Job')} awaiting approval</span><span class="n">${esc(aed(j.cost))}</span></li>`).join('')}</ul>${soon.length+sv.length+awa?'':'<p class="sub">Nothing needs action in the next 14 days.</p>'}</div>
+ </div>`;
+}
+function drawScale(){
+ const box=$('scale');if(!box)return;const s=box.querySelector('svg');
+ const W=box.clientWidth,H=box.clientHeight,P=W<520?14:28,MIN=-30,MAX=90,base=H-44;
+ const x=d=>P+(Math.max(MIN,Math.min(MAX,d))-MIN)/(MAX-MIN)*(W-2*P);
+ const st={};let out='';
+ for(const r of renewals()){if(r.d>MAX)continue;const key=Math.round(x(r.d)/4);const n=st[key]=(st[key]||0)+1;
+  out+=`<rect class="mk" style="transform-origin:0 ${base}px" x="${x(r.d)-1.5}" y="${base-n*13}" width="3" height="11" rx="1" fill="${r.d<0?'var(--acc)':r.d<=30?'var(--ink)':'var(--mute)'}"><title>${esc(r.v.plate)} · ${r.kind} · ${dueTxt(r.d)}</title></rect>`}
+ let ticks='';for(let d=MIN;d<=MAX;d+=W<520?30:15){const X=x(d);ticks+=`<line x1="${X}" x2="${X}" y1="${base+2}" y2="${base+(d%30?7:12)}" stroke="var(--mute)"/>`+(d%30===0?`<text x="${X}" y="${base+30}" text-anchor="middle" font-size="12" fill="var(--mute)">${d===0?'Today':(d>0?'+':'')+d+' d'}</text>`:'')}
+ for(let d=MIN;d<=MAX;d+=5)ticks+=`<line x1="${x(d)}" x2="${x(d)}" y1="${base+2}" y2="${base+4}" stroke="var(--line)"/>`;
+ s.innerHTML=`<rect x="${P}" y="${base}" width="${x(0)-P}" height="2" fill="var(--acc)"/><rect x="${x(0)}" y="${base}" width="${W-P-x(0)}" height="2" fill="var(--ink)"/><line x1="${x(0)}" x2="${x(0)}" y1="8" y2="${base}" stroke="var(--acc)" stroke-dasharray="2 3"/><rect x="${x(30)}" y="8" width="${x(90)-x(30)}" height="${base-8}" fill="var(--line)" opacity=".25"/>${ticks}${out}`;
+}
+const scaleRO=new ResizeObserver(drawScale);
+
+function render(){
+ nav();const m=$('main');
+ m.innerHTML=view==='dashboard'?vDash():view==='renewals'?vRenewals():view==='team'?vTeam():
+  view==='vehicles'?vList('vehicles','Vehicles','Every vehicle with depot, driver, status and document expiries. Select a row to edit it and see its history.',readOnly?'':`<button type="button" data-imp>Import CSV</button>`):
+  view==='jobs'?vList('jobs','Workshop jobs','Services, repairs, tyres and accident work with PR and PO references.'):
+  view==='fuel'?vList('fuel','Fuel','Fuel card and petty-cash fuel bills by vehicle.'):
+  vList('fines','Traffic fines','Fines by plate, T.C. number and driver, with recovery status.');
+ const smp=0;
+ if(smp&&!readOnly)m.insertAdjacentHTML('beforeend',`<p class="note" style="margin-top:28px">Sample records are loaded so you can see how it works (${smp} records). <button type="button" data-clear>Remove sample data</button></p>`);
+ const q=$('q');if(q){q.oninput=()=>{Q.q=q.value;const p=q.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(p,p)}}
+ const fdep=$('fdep');if(fdep)fdep.onchange=()=>{Q.depot=fdep.value;render()};
+ const fst=$('fst');if(fst)fst.onchange=()=>{Q.status=fst.value;render()};
+ const fw=$('fwin');if(fw)fw.onchange=()=>{Q.win=fw.value;render()};
+ const sc=$('scale');scaleRO.disconnect();if(sc){scaleRO.observe(sc);drawScale()}
+}
+
+/* ---------- form ---------- */
+let cur=null;
+function field([k,l,t,req],r){
+ const v=r[k]??'',id='f_'+k,lab=`${esc(l)}${req?'&nbsp;*':''}`;
+ if(Array.isArray(t))return `<label>${lab}<select id="${id}" name="${k}" ${readOnly?'disabled':''}><option value=""></option>${t.map(o=>`<option ${v===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
+ if(t==='area')return `<label class="wide">${lab}<textarea id="${id}" name="${k}" ${readOnly?'readonly':''}>${esc(v)}</textarea></label>`;
+ const ty=t==='num'?'number" step="any" inputmode="decimal':t==='date'?'date':'text';
+ return `<label>${lab}<input id="${id}" name="${k}" type="${ty}" value="${esc(v)}" ${t==='plate'?'list="plates" autocomplete="off"':''} ${req?'required':''} ${readOnly?'readonly':''}></label>`;
+}
+function history(v){
+ const P=(v.plate||'').toUpperCase(),f=a=>a.filter(x=>(x.plate||'').toUpperCase()===P).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const j=f(S.jobs),u=f(S.fuel),n=f(S.fines);
+ const tot=(a,k)=>a.reduce((s,x)=>s+num(x[k]),0);
+ return `<div class="hist"><h2>History</h2><div class="kpis" style="margin:0 0 12px"><div class="kpi"><small>Maintenance</small><b>${esc(aed(tot(j,'cost')))}</b><small>${j.length} jobs</small></div><div class="kpi"><small>Fuel</small><b>${esc(aed(tot(u,'amount')))}</b><small>${u.length} bills</small></div><div class="kpi"><small>Fines</small><b>${esc(aed(tot(n,'amount')))}</b><small>${n.length} tickets</small></div></div>
+ <ul class="list">${[...j.map(x=>[x.date,`${x.kind||'Job'}: ${x.description||x.vendor||''}`,aed(x.cost)]),...n.map(x=>[x.date,`Fine: ${x.offence||x.authority||''} (${x.status||''})`,aed(x.amount)])].sort((a,b)=>String(b[0]).localeCompare(String(a[0]))).slice(0,8).map(x=>`<li><span>${fd(x[0])} · ${esc(x[1])}</span><span class="n">${esc(x[2])}</span></li>`).join('')||'<li>No workshop jobs or fines recorded.</li>'}</ul></div>`;
+}
+function openForm(coll,rec){
+ cur={coll,rec:rec||{}};const r=cur.rec,isNew=!r.id;
+ $('frm').innerHTML=`<div class="dh"><h2 style="margin:0">${isNew?'New '+SCH[coll].one:esc(r.plate||SCH[coll].one)}</h2><button type="button" data-close aria-label="Close">Close</button></div>
+ <datalist id="plates">${S.vehicles.map(v=>`<option value="${esc(v.plate)}">`).join('')}</datalist>
+ <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${coll==='vehicles'&&!isNew?history(r):''}
+ ${readOnly?'':`<div class="df"><span>${isNew?'':`<button type="button" data-del>Delete</button>`}</span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">Save</button></span></div>`}`;
+ if(isNew&&coll!=='vehicles'){const d=$('f_date');if(d&&!d.value)d.value=new Date().toISOString().slice(0,10)}
+ $('dlg').showModal();
+}
+$('frm').addEventListener('submit',async e=>{
+ e.preventDefault();if(readOnly||!cur)return;
+ const rec={...cur.rec};
+ for(const[k,,t]of SCH[cur.coll].f){const el=$('f_'+k);if(!el)continue;const v=el.value.trim();rec[k]=t==='num'?(v===''?'':num(v)):(t==='plate'?v.toUpperCase():v)}
+ if(cur.coll==='vehicles'){rec.plate=String(rec.plate).toUpperCase();if(S.vehicles.some(v=>v.id!==rec.id&&(v.plate||'').toUpperCase()===rec.plate)){toast('That plate number is already in the fleet list.');return}}
+ const btn=e.submitter;if(btn)btn.disabled=true;
+ try{await put(cur.coll,rec);$('dlg').close();toast(`Saved ${SCH[cur.coll].one}.`)}catch(_){if(btn)btn.disabled=false}
+});
+
+/* ---------- CSV ---------- */
+const csvCell=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+async function exportCsv(coll){
+ const F=SCH[coll].f,rows=sorted(coll,S[coll].filter(r=>matches(r,coll)));
+ const csv=[F.map(f=>f[1]).join(','),...rows.map(r=>F.map(f=>csvCell(r[f[0]])).join(','))].join('\n');
+ const name=`rgc-${coll}-${new Date().toISOString().slice(0,10)}.csv`;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+function parseCsv(t){const out=[];let row=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===','){row.push(c);c=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(c);out.push(row);row=[];c=''}else c+=ch}if(c||row.length){row.push(c);out.push(row)}return out.filter(r=>r.some(x=>x.trim()))}
+const normDate=v=>{v=v.trim();if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;const m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:v};
+$('csvIn').onchange=async()=>{
+ const file=$('csvIn').files[0];$('csvIn').value='';if(!file)return;
+ const rows=parseCsv(await file.text());if(rows.length<2){toast('That file has no rows to import.');return}
+ const F=SCH.vehicles.f,norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
+ const map=rows[0].map(h=>F.find(f=>norm(f[0])===norm(h)||norm(f[1])===norm(h)||norm(f[1]).startsWith(norm(h))&&norm(h).length>3));
+ if(!map.some(f=>f&&f[0]==='plate')){toast('Add a "Plate no." column to the CSV, then import again.');return}
+ let n=0;toast(`Importing ${rows.length-1} vehicles…`);
+ for(const r of rows.slice(1)){const rec={};map.forEach((f,i)=>{if(f&&r[i]!=null&&r[i].trim()!==''){const v=r[i].trim();rec[f[0]]=f[2]==='num'?num(v.replace(/,/g,'')):f[2]==='date'?normDate(v):v}});
+  if(!rec.plate)continue;rec.plate=String(rec.plate).toUpperCase();const ex=vByPlate(rec.plate);
+  try{await put('vehicles',ex?{...ex,...rec}:rec);n++}catch(_){break}}
+ toast(`Imported ${n} vehicles. Existing plates were updated.`);
+};
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{
+ const t=e.target.closest('button,[data-open]');if(!t)return;
+ if(t.dataset.add!==undefined)openForm(t.dataset.add);
+ else if(t.dataset.open){const r=S[t.dataset.open].find(x=>x.id===t.dataset.id);if(r)openForm(t.dataset.open,r)}
+ else if(t.dataset.exp)exportCsv(t.dataset.exp);
+ else if(t.dataset.imp!==undefined)$('csvIn').click();
+ else if(t.dataset.close!==undefined)$('dlg').close();
+ else if(t.dataset.del!==undefined){
+  if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Confirm delete';t.classList.add('warn');return}
+  const {coll,rec}=cur;$('dlg').close();
+  try{await del(coll,rec.id);toast(`Deleted ${SCH[coll].one}.`,()=>put(coll,rec))}catch(_){}
+ }
+
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.open)e.target.click()});
+function route(){const h=location.hash.slice(1);view=VIEWS.some(v=>v[0]===h)?h:'dashboard';Q.status='';render()}
+addEventListener('hashchange',route);
+$('dlg').addEventListener('close',()=>render());
+
+/* ---------- team view ---------- */
+function vTeam(){
+ return `<h1>Team and reminder emails</h1><p class="sub">Only people on this list can open the fleet data. Everyone ticked gets the daily renewal email.</p>
+ <div class="cols" style="margin-top:20px"><div class="card"><h2>People with access</h2>
+ <table class="stack"><thead><tr><th>Email</th><th>Name</th><th>Reminder</th><th></th></tr></thead><tbody>${TEAM.map(t=>`<tr><td class="b">${esc(t.email)}</td><td>${esc(t.name||'')}</td><td><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:22px;min-height:22px" data-rem="${esc(t.email)}" ${t.receives_reminders?'checked':''}> Daily email</label></td><td>${t.email===ME?'<span class="note">You</span>':`<button type="button" data-rmteam="${esc(t.email)}">Remove</button>`}</td></tr>`).join('')}</tbody></table>
+ <form id="tform" class="bar"><input class="grow" id="temail" type="email" placeholder="coordinator@company.com" required aria-label="Email"><input id="tname" placeholder="Name" style="width:auto;flex:1 1 140px" aria-label="Name"><button class="pri" type="submit">Add person</button></form>
+ <p class="note">After adding someone here, create their login in Supabase: Authentication → Users → Add user → Create new user (tick Auto Confirm). Then give them the email and password.</p></div>
+ <div class="card"><h2>Reminder window</h2><p class="sub" style="margin-bottom:12px">The daily email lists everything overdue, renewals due within this many days, services due by odometer, and jobs awaiting approval.</p>
+ <form id="sform" class="bar"><input id="sdays" type="number" min="1" max="120" value="${esc(SET.reminder_days)}" style="width:110px" aria-label="Days ahead"><span>days ahead</span><button type="submit">Save</button></form></div></div>`;
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id==='tform'){e.preventDefault();const em=$('temail').value.trim().toLowerCase(),nm=$('tname').value.trim();if(!em)return;
+  const {error}=await sb.from('team').upsert({email:em,name:nm||null});if(error){toast('Could not add: '+error.message);return}
+  const r=await sb.from('team').select('*').order('added_at');TEAM=r.data||TEAM;render();toast('Added '+em+'.')}
+ if(e.target.id==='sform'){e.preventDefault();const d=Math.max(1,Math.min(120,parseInt($('sdays').value)||30));
+  const {error}=await sb.from('settings').update({reminder_days:d}).eq('id',1);if(error){toast('Could not save: '+error.message);return}SET.reminder_days=d;toast('Reminder window saved.')}
+});
+document.addEventListener('change',async e=>{const em=e.target.dataset&&e.target.dataset.rem;if(!em)return;
+ const {error}=await sb.from('team').update({receives_reminders:e.target.checked}).eq('email',em);if(error){toast('Could not save.');e.target.checked=!e.target.checked;return}
+ const t=TEAM.find(x=>x.email===em);if(t)t.receives_reminders=e.target.checked;toast('Saved.')});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-rmteam]');if(!b)return;
+ if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Confirm remove';b.classList.add('warn');return}
+ const {error}=await sb.from('team').delete().eq('email',b.dataset.rmteam);if(error){toast('Could not remove.');return}
+ TEAM=TEAM.filter(x=>x.email!==b.dataset.rmteam);render()});
+
+/* ---------- boot ---------- */
+function showLogin(msg){$('login').hidden=false;$('main').hidden=true;$('nav').hidden=true;$('signout').hidden=true;$('sync').textContent='';$('lmsg').textContent=msg||''}
+async function enter(session){
+ ME=(session.user.email||'').toLowerCase();
+ const {data:ok,error}=await sb.rpc('claim_first_admin');
+ if(error||!ok){await sb.auth.signOut();showLogin(error?'Could not check access: '+error.message:ME+' is not on the fleet team list. Ask the fleet manager to add you.');return}
+ $('login').hidden=true;$('main').hidden=false;$('nav').hidden=false;$('signout').hidden=false;
+ try{await loadAll();subscribe()}catch(err){$('sync').textContent='Could not load data: '+(err.message||err)}
+}
+$('lform').addEventListener('submit',async e=>{e.preventDefault();$('lmsg').textContent='Signing in…';
+ const {data,error}=await sb.auth.signInWithPassword({email:$('lemail').value.trim(),password:$('lpass').value});
+ if(error){$('lmsg').textContent=error.message==='Invalid login credentials'?'Wrong email or password.':error.message;return}
+ enter(data.session)});
+$('signout').onclick=async()=>{await sb.auth.signOut();if(live){sb.removeChannel(live);live=null}for(const k in S)S[k]=[];TEAM=[];showLogin()};
+route();
+if(!sb){$('main').innerHTML='<div class="empty">The app is not connected to its database. Check config.js.</div>'}
+else sb.auth.getSession().then(({data})=>data.session?enter(data.session):showLogin());
+
+}
+</script>
+</body>
+</html>

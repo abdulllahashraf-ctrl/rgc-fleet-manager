@@ -1,0 +1,46 @@
+# RGC Fleet Manager
+
+Fleet management web app for the RGC fleet department: vehicles, Mulkiya / insurance / permit renewals, workshop jobs, fuel and traffic fines, with a daily reminder email.
+
+- **App:** `app/` — a single web page, published by GitHub Pages.
+- **Database and logins:** Supabase project `rgc-fleet` (Mumbai region).
+- **Reminder email:** `scripts/send-reminders.mjs`, run every day at 09:17 Dubai time by `.github/workflows/reminders.yml`.
+
+No vehicle data is stored in this repository: plate numbers, chassis numbers and all records live only in Supabase. The repository can be public; only people on the app's Team list can read or change fleet data.
+
+## One-time setup
+
+### 1. Database (Supabase → SQL Editor)
+1. Open **SQL Editor → New query**, paste all of `supabase/01_schema.sql`, tap **Run**.
+2. New query again, paste the vehicle list file `02_vehicles.sql` (276 vehicles), tap **Run**. This file is kept **outside** this public repository because it holds plate and chassis numbers.
+
+Both files are safe to run again; nothing is duplicated.
+
+### 2. Your login (Supabase → Authentication)
+**Authentication → Users → Add user → Create new user**, enter your email and a password, tick **Auto Confirm User**.
+The first person to sign in to the app becomes the first Team member automatically.
+
+### 3. Publish the app (GitHub → Settings → Pages)
+Add the secrets in step 4 first; the publish step reads the Supabase address and publishable key from them.
+
+Under **Build and deployment → Source**, choose **GitHub Actions**. Then open **Actions → Publish app → Run workflow**.
+The app address appears there, normally `https://abdulllahashraf-ctrl.github.io/rgc-fleet-manager/`.
+
+### 4. Secrets (GitHub → Settings → Secrets and variables → Actions → New repository secret)
+
+| Secret | Value |
+|---|---|
+| `SUPABASE_URL` | Supabase → Project Settings → Data API → **Project URL** |
+| `SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API Keys → **Publishable key** (`sb_publishable_…`) |
+| `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys → **Secret key** (`sb_secret_…`) |
+| `SMTP_USER` | the Gmail address that sends the reminders |
+| `SMTP_PASS` | a Gmail **App password** for that address (Google Account → Security → 2-Step Verification → App passwords) |
+
+Test it: **Actions → Daily fleet reminders → Run workflow**, tick *Preview only* first, then run again without it.
+
+## Adding coordinators
+1. In the app, **Team → Add person** (email and name). Tick *Daily email* for anyone who should get reminders.
+2. In Supabase, **Authentication → Users → Add user** with the same email and a password (tick Auto Confirm).
+3. Send them the app address, email and password.
+
+Removing someone from the Team page blocks their access immediately.
