@@ -71,6 +71,13 @@ await test('adds a vehicle and refuses a duplicate plate', async () => {
   ok((await p.textContent('#tmsg')).includes('already in the fleet'), 'duplicate plate not refused');
   return p;
 });
+await test('vehicles filter by company', async () => {
+  const p = await open(WEB, { data: (() => { const d = seed(); d.vehicles[0].company = 'OTHERCO'; d.vehicles[1].company = 'OTHERCO'; return d; })() });
+  await go(p, 'vehicles'); await p.selectOption('#fco', 'OTHERCO'); await p.waitForTimeout(150);
+  ok(await p.locator('main tbody tr').count() === 2, 'company filter did not narrow the list');
+  ok((await p.textContent('main')).includes('2 records'), 'count not shown');
+  return p;
+});
 await test('In workshop asks for details, delivery closes it', async () => {
   const p = await open(WEB); await go(p, 'vehicles'); await p.fill('#q', '10010'); await p.waitForTimeout(200);
   await p.click('tr[data-open]'); await p.selectOption('#f_status', 'In workshop'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(150);

@@ -145,7 +145,7 @@ const SCH={
 const TBL={vehicles:'Vehicle',jobs:'Workshop job',fuel:'Fuel bill',fines:'Fine',documents:'Permit',expenses:'Expense',tyres:'Tyre fitment',tyre_events:'Tyre service',repairs:'Workshop entry',odometer:'Odometer',team:'Team',settings:'Settings',depot_targets:'Route target'};
 const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['ledger','Expense statement'],['mis','MIS report'],['team','Team'],['log','Change log']];
 const S={odometer:[],repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
-const Q={q:'',depot:'',status:'',win:'30'};
+const Q={q:'',depot:'',status:'',company:'',win:'30'};
 let readOnly=false,view='dashboard';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -168,7 +168,7 @@ const dueTxt=d=>d<0?`${-d} d overdue`:d===0?'Today':`in ${d} d`;
 const nextRen=v=>{const r=Object.keys(KINDS).filter(k=>v[k]).map(k=>({k,d:days(v[k])})).sort((a,b)=>a.d-b.d)[0];return r?{t:`${KINDS[r.k]} ${dueTxt(r.d)}`,hot:r.d<=30}:{t:''}};
 
 const COLS={
- vehicles:[['Plate',r=>[r.code,r.plate].filter(Boolean).join(' '),'b'],['Type',r=>r.type],['Make / model',r=>[r.make,r.model].filter(Boolean).join(' ')],['Year',r=>r.year||''],['Depot',r=>r.depot],['Coordinator',r=>r.coordinator],['Status',r=>r.status,'st'],['Odometer',r=>km(r.odo),'n'],['Next renewal',r=>nextRen(r),'due']],
+ vehicles:[['Plate',r=>[r.code,r.plate].filter(Boolean).join(' '),'b'],['Type',r=>r.type],['Make / model',r=>[r.make,r.model].filter(Boolean).join(' ')],['Year',r=>r.year||''],['Depot',r=>r.depot],['Company',r=>r.company],['Coordinator',r=>r.coordinator],['Status',r=>r.status,'st'],['Odometer',r=>km(r.odo),'n'],['Next renewal',r=>nextRen(r),'due']],
  jobs:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Type',r=>r.kind],['Vendor',r=>r.vendor],['Description',r=>r.description],['PR / PO',r=>[r.pr,r.po].filter(Boolean).join(' / ')],['Status',r=>r.status,'st'],['Cost',r=>aed(r.cost),'n']],
  fuel:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Depot',r=>depotOf(r)],['Paid by',r=>r.mode],['Station',r=>r.station],['Litres',r=>r.litres?num(r.litres).toLocaleString('en-AE'):'','n'],['Odometer',r=>km(r.odo),'n'],['Amount',r=>aed(r.amount),'n']],
  documents:[['Expiry',r=>{const d=days(r.expiry);return {t:r.expiry?fd(r.expiry)+' · '+dueTxt(d):'',hot:d!==null&&d<=30}},'due'],['Plate',r=>r.plate,'b'],['Type',r=>r.doc_type],['Number',r=>r.doc_no],['Issued by',r=>r.authority],['Depot',r=>depotOf(r)],['Cost',r=>aed(r.cost),'n']],
@@ -248,6 +248,7 @@ function nav(){
 function matches(r,coll){
  if(Q.depot&&depotOf(r)!==Q.depot)return false;
  if(Q.status&&r.status!==Q.status)return false;
+ if(coll==='vehicles'&&Q.company&&(r.company||'')!==Q.company)return false;
  if(!Q.q)return true;const q=Q.q.toLowerCase();
  return SCH[coll].f.some(([k])=>String(r[k]??'').toLowerCase().includes(q));
 }
@@ -255,6 +256,7 @@ function toolbar(coll,extra=''){
  const st=SCH[coll].f.find(f=>f[0]==='status');
  return `<div class="bar"><input class="grow" id="q" type="search" placeholder="Search plate, driver, vendor…" value="${esc(Q.q)}" aria-label="Search">
  <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select>
+ ${coll==='vehicles'?`<select id="fco" aria-label="Company" style="width:auto"><option value="">All companies</option>${[...new Set(S.vehicles.map(v=>v.company).filter(Boolean))].sort().map(c=>`<option ${Q.company===c?'selected':''}>${esc(c)}</option>`).join('')}</select>`:''}
  ${st?`<select id="fst" aria-label="Status" style="width:auto"><option value="">All statuses</option>${st[2].map(s=>`<option ${Q.status===s?'selected':''}>${s}</option>`).join('')}</select>`:''}
  ${extra}<button type="button" data-exp="${coll}">Export CSV</button>${readOnly?'':`<button type="button" class="pri" data-add="${coll}">Add ${SCH[coll].one}</button>`}</div>`;
 }
@@ -802,6 +804,7 @@ function render(){
  if(smp&&!readOnly)m.insertAdjacentHTML('beforeend',`<p class="note" style="margin-top:28px">Sample records are loaded so you can see how it works (${smp} records). <button type="button" data-clear>Remove sample data</button></p>`);
  const q=$('q');if(q){q.oninput=()=>{Q.q=q.value;const p=q.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(p,p)}}
  const fdep=$('fdep');if(fdep)fdep.onchange=()=>{Q.depot=fdep.value;render()};
+ const fco=$('fco');if(fco)fco.onchange=()=>{Q.company=fco.value;render()};
  const fst=$('fst');if(fst)fst.onchange=()=>{Q.status=fst.value;render()};
  const fw=$('fwin');if(fw)fw.onchange=()=>{Q.win=fw.value;render()};
  const fm=$('fmon');if(fm)fm.onchange=()=>{if(fm.value){CM=fm.value;render()}};
