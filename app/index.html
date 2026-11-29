@@ -251,7 +251,7 @@ function toolbar(coll,extra=''){
 
 /* ---------- table ---------- */
 function table(coll,rows){
- if(!rows.length)return `<div class="empty">${S[coll].length?'Nothing matches these filters.':`No ${SCH[coll].one} records yet.`}${readOnly||S[coll].length?'':`<br><br><button type="button" class="pri" data-add="${coll}">Add ${SCH[coll].one}</button>`}</div>`;
+ if(!rows.length)return `<div class="empty">${S[coll].length?'Nothing matches these filters.':`No ${SCH[coll].one} records yet.`}</div>`;
  const C=COLS[coll],tk=TOT[coll];
  const cell=(c,r)=>{const v=c[1](r);if(c[2]==='st')return `<td>${pill(v)}</td>`;if(c[2]==='due')return `<td class="due ${v.hot?'hot':''}">${esc(v.t)}</td>`;return `<td class="${c[2]||''}">${esc(v)}</td>`};
  return `<div class="note" style="margin:0 0 8px">${rows.length} record${rows.length>1?'s':''}</div><table class="stack"><thead><tr>${C.map(c=>`<th class="${c[2]==='n'?'n':''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr data-open="${coll}" data-id="${esc(r.id)}" tabindex="0">${C.map(c=>cell(c,r)).join('')}</tr>`).join('')}</tbody>${tk?`<tfoot><tr><td colspan="${C.length-1}">Total</td><td class="n">${esc(aed(rows.reduce((s,r)=>s+num(r[tk]),0)))}</td></tr></tfoot>`:''}</table>`;
