@@ -12,6 +12,6 @@ for (const f of ['app/index.html', 'app/m/index.html']) {
   scripts.forEach((s, i) => { const p = path.join(dir, `${path.basename(path.dirname(f))}-${i}.js`); writeFileSync(p, s); execFileSync(process.execPath, ['--check', p]); n++; });
   if (/sb_secret_|service_role/.test(html)) throw new Error(`${f} contains a secret key`);
 }
-for (const f of [...readdirSync('scripts').map(x => 'scripts/' + x), 'app/m/sw.js']) { execFileSync(process.execPath, ['--check', f]); n++; }
+for (const f of [...readdirSync('scripts').map(x => 'scripts/' + x), 'app/m/sw.js', 'app/repair-sync.js']) { execFileSync(process.execPath, ['--check', f]); n++; }
 JSON.parse(readFileSync('app/m/manifest.webmanifest', 'utf8'));
 console.log(`Syntax checks passed (${n} files).`);

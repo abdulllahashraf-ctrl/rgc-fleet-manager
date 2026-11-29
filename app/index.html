@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="repair-sync.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -90,7 +91,7 @@ dialog::backdrop{background:#0008}
 <main class="band" id="main"></main>
 <dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
 <div id="toast"><span id="tmsg"></span><button type="button" id="tbtn">Undo</button></div>
-<input type="file" id="csvIn" accept=".csv,text/csv" hidden><input type="file" id="odoIn" accept=".csv,text/csv" hidden>
+<input type="file" id="csvIn" accept=".csv,text/csv" hidden><input type="file" id="odoIn" accept=".csv,text/csv" hidden><input type="file" id="xlIn" accept=".xlsx,.xlsm,.xls" hidden>
 <script>
 {
 const DEPOTS=['DIP','DIP Plant','Al Mulla','Abu Dhabi','Sharjah','Ajman','Logistics','Manama','HO','Al Ain','Ruwais','Kovilakam','Fujairah'];
@@ -519,7 +520,7 @@ function vRepairs(){
  return `<h1>${n} vehicle${n===1?'':'s'} under repair${n?`, longest ${Math.max(...ds)} days`:''}</h1><p class="sub">Filled in automatically when a vehicle is set to In workshop. Tap a vehicle to update the promised date or remarks, or to record its delivery.</p>
  <div class="bar"><input class="grow" id="q" type="search" placeholder="Search plate, workshop, complaint…" value="${esc(Q.q)}" aria-label="Search">
  <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select>
- <button type="button" data-expwsrep>Export</button>${readOnly?'':`<button type="button" class="pri" data-sendws>Send vehicle to workshop</button>`}</div>
+ <button type="button" data-expwsrep>Export</button>${readOnly?'':`<button type="button" data-impxl>Import Excel</button><button type="button" class="pri" data-sendws>Send vehicle to workshop</button>`}</div>
  ${missing.length?`<div class="card" style="margin-bottom:16px;border-color:var(--acc)"><b>${missing.length} vehicle${missing.length>1?'s are':' is'} marked In workshop without details:</b> ${missing.map(v=>`<button type="button" data-fixws="${esc(v.id)}" style="margin:4px">${esc(v.plate)}</button>`).join('')}</div>`:''}
  <div class="kpis"><div class="kpi"><small>In workshop</small><b>${n}</b></div><div class="kpi"><small>Average days</small><b>${avg}</b></div><div class="kpi"><small>Above 30 days</small><b>${ds.filter(d=>d>30).length}</b></div><div class="kpi"><small>Above 60 days</small><b>${ds.filter(d=>d>60).length}</b></div><div class="kpi"><small>Past promised date</small><b>${overdue}</b></div><div class="kpi"><small>Promised date TBC</small><b>${tbc}</b></div></div>
  ${n?`<table class="stack"><thead><tr><th>Vehicle</th><th>Depot</th><th>Coordinator</th><th>Workshop</th><th>Complaint</th><th>Date in</th><th class="n">Days</th><th>Ageing</th><th>Promised</th><th class="n">Slipped</th><th>Remarks</th></tr></thead><tbody>${rows.map(r=>{const v=vByPlate(r.plate),d=wsDays(r),e=etaInfo(r);return `<tr data-open="repairs" data-id="${esc(r.id)}" tabindex="0"><td class="b">${esc(r.plate)}</td><td>${esc(grp(v))}</td><td>${esc(v&&v.coordinator||'')}</td><td>${esc(r.workshop||'')}</td><td>${esc(r.complaint||'')}</td><td>${esc(fd(ld(r.in_at)))}</td><td class="n ${d>30?'due hot':''}">${d}</td><td>${bracket(d)}</td><td class="due ${e.st==='Overdue'?'hot':''}">${r.promised_date?esc(fd(r.promised_date)):'TBC'}${e.rev?` <span class="pill">${e.rev}× changed</span>`:''}</td><td class="n">${e.slip>0?e.slip+' d':''}</td><td>${esc(r.remarks||'')}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">No vehicles in the workshop.</div>'}
@@ -937,6 +938,31 @@ $('csvIn').onchange=async()=>{
  toast(`Imported ${n} vehicles. Existing plates were updated.`);
 };
 
+let XLPLAN=null;
+$('xlIn').onchange=async()=>{const f=$('xlIn').files[0];$('xlIn').value='';if(!f)return;
+ let X;try{X=await loadXlsx()}catch(_){toast('Could not load the Excel reader. Check your connection.');return}
+ try{const wb=X.read(await f.arrayBuffer(),{type:'array',cellDates:false});const {sheet,rows}=RepairSync.parseUpdated(X,wb);
+  XLPLAN=RepairSync.plan({rows,vehicles:S.vehicles,repairs:S.repairs,today:today()});XLPLAN.file=f.name;XLPLAN.sheet=sheet;showXlPlan()}
+ catch(err){toast(String(err.message||err))}};
+function showXlPlan(){const p=XLPLAN,li=a=>a.length?`<ul class="list">${a.map(x=>`<li><span>${x}</span></li>`).join('')}</ul>`:'<p class="sub">None.</p>';
+ const n=p.add.length+p.update.length+p.deliver.length;cur={coll:'repairs',rec:{},mode:'xl'};
+ $('frm').innerHTML=`<div class="dh"><h2 style="margin:0">Import from ${esc(p.file)}</h2><button type="button" data-close aria-label="Close">Close</button></div>
+ <div class="hist" style="padding-top:14px"><p class="sub">Sheet "${esc(p.sheet)}": ${p.rows} vehicles. Under repair in the app now: ${p.openBefore}.</p>
+ ${p.warnings.map(w=>`<div class="card" style="border-color:var(--acc);margin:10px 0"><b style="color:var(--acc)">${esc(w)}</b></div>`).join('')}
+ <h2 style="margin-top:14px">New in workshop (${p.add.length})</h2>${li(p.add.map(a=>`<b>${esc(a.plate)}</b> · ${esc(a.workshop||'')} · ${esc(a.complaint||'')} · in ${esc(fd(ld(a.in_at)))} · ${a.promised_date?'ETA '+esc(fd(a.promised_date)):'ETA TBC'}`))}
+ <h2>Updated (${p.update.length})</h2>${li(p.update.map(u=>`<b>${esc(u.plate)}</b> · ${esc(u.why.join(', '))}${u.changes.promised_date!==undefined?' → '+(u.changes.promised_date?esc(fd(u.changes.promised_date)):'TBC'):''}`))}
+ <h2>Delivered, no longer on the sheet (${p.deliver.length})</h2>${li(p.deliver.map(d=>`<b>${esc(d.plate)}</b> · in since ${esc(fd(ld(d.in_at)))}`))}
+ ${p.unknown.length?`<p class="note">Skipped, not in the fleet list: ${esc(p.unknown.join(', '))}</p>`:''}</div>
+ <div class="df"><span></span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button>${n?`<button type="button" class="${p.warnings.length?'warn':'pri'}" data-xlapply>${p.warnings.length?'Apply anyway':'Apply '+n+' change'+(n>1?'s':'')}</button>`:''}</span></div>`;
+ if(!$('dlg').open)$('dlg').showModal();
+}
+async function applyXlPlan(btn){const p=XLPLAN;if(!p)return;btn.disabled=true;let n=0;
+ try{for(const a of p.add){await put('repairs',a);n++}
+  for(const u of p.update){const o=S.repairs.find(x=>x.id===u.id);await put('repairs',{...o,...u.changes});n++}
+  for(const d of p.deliver){const o=S.repairs.find(x=>x.id===d.id);await put('repairs',{...o,out_at:d.out_at});n++}
+  for(const v of p.vehStatus){const o=S.vehicles.find(x=>x.id===v.id);if(o)await put('vehicles',{...o,status:v.status})}
+  XLPLAN=null;$('dlg').close();toast(`Imported: ${p.add.length} new, ${p.update.length} updated, ${p.deliver.length} delivered.`)}
+ catch(_){btn.disabled=false;toast(`Stopped after ${n} changes.`)}}
 $('odoIn').onchange=async()=>{const f=$('odoIn').files[0];$('odoIn').value='';if(f)await importOdo(f)};
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
@@ -955,6 +981,8 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.sendws!==undefined)openForm('repairs',{in_at:new Date().toISOString()});
  else if(t.dataset.fixws){const v=S.vehicles.find(x=>x.id===t.dataset.fixws);if(v)openForm('repairs',{plate:v.plate,in_at:new Date().toISOString()})}
  else if(t.dataset.expgrid!==undefined)exportGrid();
+ else if(t.dataset.impxl!==undefined)$('xlIn').click();
+ else if(t.dataset.xlapply!==undefined)await applyXlPlan(t);
  else if(t.dataset.logcsv!==undefined){const rows=Array.isArray(LOGROWS)?LOGROWS:[];dlCsv(`romana-change-log-${today()}.csv`,[['When','Who','Section','Record','Action','What changed'].map(csvCell).join(','),...rows.map(c=>[c.at,c.user_email,TBL[c.table_name]||c.table_name,c.plate||c.row_id,c.action,c.action==='update'?changeSummary(c):JSON.stringify(c.changes)].map(csvCell).join(','))])}
  else if(t.dataset.print!==undefined){try{window.print()}catch(_){toast('Printing is not available here.')}}
  else if(t.dataset.lgcsv!==undefined){dlCsv(`romana-expense-statement-${LG.plate||'all'}-${LG.from}-to-${LG.to}.csv`,ledgerRows().map(r=>r.map(csvCell).join(',')))}

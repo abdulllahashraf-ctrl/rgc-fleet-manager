@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { seed, MON, prevMon } from './seed.mjs';
+import XLSX from 'xlsx';
+import { tmpdir } from 'node:os';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = pathToFileURL(path.join(root, 'app/index.html')).href;
@@ -149,6 +151,22 @@ await test('monthly cost spreads a 12-month permit', async () => {
   await p.fill('#fmon', prevMon); await p.dispatchEvent('#fmon', 'change'); await p.waitForTimeout(150);
   const t = await p.textContent('main');
   ok(!t.includes('AED 1,200') , 'permit counted in full instead of spread');
+  return p;
+});
+
+await test('Import Excel previews and applies under-repair changes', async () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['S.No.', 'Vehicle No.', 'Workshop', 'Depot', 'Coordinator', 'Complaint / Work Description', 'Date In', 'Days', 'Ideal Days', 'Ageing', 'Delivery Date', 'Remarks'],
+    [1, 10007, 'Garage Z', 'North', 'C', 'Clutch', '25/11/2026', 4, null, '', 'TBC', 'Waiting']]), 'Updated');
+  const f = path.join(tmpdir(), 'daily-availability-test.xlsx'); XLSX.writeFile(wb, f);
+  const p = await open(WEB); await go(p, 'repairs');
+  await p.setInputFiles('#xlIn', f); await p.waitForTimeout(500);
+  const t = await p.textContent('#frm');
+  ok(t.includes('New in workshop (1)') && t.includes('10007'), 'preview missing new vehicle');
+  ok(t.includes('Delivered, no longer on the sheet (1)') && t.includes('10005'), 'preview missing delivery');
+  await p.click('[data-xlapply]'); await p.waitForTimeout(400);
+  const st = await p.evaluate(() => ({ add: window.__DB.repairs.some(r => r.plate === '10007' && !r.out_at), del: window.__DB.repairs.some(r => r.plate === '10005' && r.out_at), v: window.__DB.vehicles.find(v => v.plate === '10007').status }));
+  ok(st.add && st.del && st.v === 'In workshop', 'import not applied: ' + JSON.stringify(st));
   return p;
 });
 
