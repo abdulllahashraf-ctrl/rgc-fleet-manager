@@ -29,6 +29,8 @@ The phone version is at `…/rgc-fleet-manager/m/` (also linked as **Mobile app*
 
 8. New query again, paste all of `supabase/09_targets_fuelcost.sql`, tap **Run** (ASM route targets and monthly fuel cost). Then run the private import file `10_targets_october_import.sql` if you have it.
 
+9. New query again, paste all of `supabase/11_roles_changelog.sql`, tap **Run** (admin / coordinator roles and the change log). The first person on the Team list becomes admin.
+
 All files are safe to run again; nothing is duplicated.
 
 ### 2. Your login (Supabase → Authentication)
@@ -59,3 +61,14 @@ Test it: **Actions → Daily fleet reminders → Run workflow**, tick *Preview o
 3. Send them the app address, email and password.
 
 Removing someone from the Team page blocks their access immediately.
+
+## Roles
+- **Admin:** everything, including deleting records, managing the team, the reminder window and route targets. Admins receive the weekly backup.
+- **Coordinator:** can view, add and edit records. Cannot delete, or change the team, settings or route targets.
+Change a person's role on the **Team** page. Every create, change and delete is recorded on the **Change log** page with who and when; nobody can edit the log.
+
+## Weekly backup
+Every Saturday at 09:23 Dubai time, `.github/workflows/backup.yml` exports all data to one Excel file and emails it to every admin. Run it any time from **Actions → Weekly data backup → Run workflow**. Nothing is stored in this public repository.
+
+## Automatic tests
+Every change runs `tests/` before the app is published: syntax checks, reminder and backup tests, database access-rule tests on a real Postgres, and browser tests of the web and mobile app with made-up data. If any test fails, the live site is not updated. Run locally with `npm test` (and `npm run test:db` with a Postgres connection).

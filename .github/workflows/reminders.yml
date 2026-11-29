@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install --no-audit --no-fund
+      - run: npm install --omit=dev --no-audit --no-fund
       - run: node scripts/send-reminders.mjs
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

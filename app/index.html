@@ -23,7 +23,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-u
 header.top{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding:16px max(4vw,16px);border-bottom:1px solid var(--line);background:var(--panel)}
 .brand{display:flex;align-items:center;gap:12px;font-weight:600;font-size:18px;letter-spacing:-.01em}[hidden]{display:none!important}.brand img{height:40px;width:auto;display:block}.logo{background:#fff;border-radius:8px;padding:3px 6px}.brand .bt{padding-left:12px;border-left:1px solid var(--line)}
 #sync{font-size:13px;color:var(--mute)}
-nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px max(4vw,16px);border-bottom:1px solid var(--line)}
+nav{padding:6px max(4vw,16px) 0;border-bottom:1px solid var(--line)}
+nav .grp,nav .sub2{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}nav .grp::-webkit-scrollbar,nav .sub2::-webkit-scrollbar{display:none}
+nav .grp a{font-weight:600}nav .grp a[aria-current]{background:none;color:var(--ink);box-shadow:inset 0 -3px 0 var(--acc);border-radius:0}
+nav .sub2{padding:6px 0 8px;border-top:1px solid var(--line)}nav .sub2 a{font-size:14px;min-height:40px;padding:8px 12px;white-space:nowrap;flex:none}
 nav a{padding:10px 14px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;min-height:44px;display:flex;align-items:center;gap:8px}
 nav a[aria-current]{background:var(--ink);color:var(--bg)}
 nav a .ct{font-size:12px;background:var(--acc);color:#fff;border-radius:10px;padding:0 7px}
@@ -139,7 +142,8 @@ const SCH={
  tyre_events:{one:'tyre service',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['event','Service',['Puncture repair','Wheel balancing','Wheel alignment','Tyre rotation','Pressure check','Tyre removed','Other']],['km','Odometer, km','num'],['position','Position',['Front left','Front right','Rear left outer','Rear left inner','Rear right outer','Rear right inner','2nd axle left outer','2nd axle left inner','2nd axle right outer','2nd axle right inner','Spare','All tyres','Other']],['serial_no','Tyre serial no.'],['vendor','Vendor'],['cost','Cost, AED (leave blank if entered in Expenses)','num'],['notes','Notes','area']]},
  fines:{one:'fine',f:[['plate','Plate no.','plate',1],['date','Offence date','date',1],['authority','Authority',['Dubai Police','RTA','Sharjah Police','Ajman Police','Abu Dhabi Police','Other']],['tc','T.C. no.'],['ticket','Ticket no.'],['offence','Offence'],['driver','Driver'],['amount','Amount, AED','num',1],['points','Black points','num'],['status','Status',['Unpaid','Paid','Recovered from driver','Disputed']]]}
 };
-const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['ledger','Expense statement'],['mis','MIS report'],['team','Team']];
+const TBL={vehicles:'Vehicle',jobs:'Workshop job',fuel:'Fuel bill',fines:'Fine',documents:'Permit',expenses:'Expense',tyres:'Tyre fitment',tyre_events:'Tyre service',repairs:'Workshop entry',odometer:'Odometer',team:'Team',settings:'Settings',depot_targets:'Route target'};
+const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['ledger','Expense statement'],['mis','MIS report'],['team','Team'],['log','Change log']];
 const S={odometer:[],repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
 const Q={q:'',depot:'',status:'',win:'30'};
 let readOnly=false,view='dashboard';
@@ -180,7 +184,7 @@ const pill=s=>s?`<span class="pill ${HOT.includes(s)?'hot':OK.includes(s)?'ok':'
 /* ---------- storage (Supabase) ---------- */
 const CFG=window.RGC_CONFIG||{};
 const sb=window.supabase&&CFG.supabaseUrl?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
-let TEAM=[],SET={reminder_days:30},ME='',TARGETS=[];
+let TEAM=[],SET={reminder_days:30},ME='',TARGETS=[],ADMIN=false;
 const EXTRA={repairs:['out_at','original_eta','eta_history','source']};
 const NUMF=new Set(['start_km','end_km','ideal_days','year','shutters','odo','next_svc_km','cost','litres','amount','points','spread_months']);
 function clean(coll,rec){
@@ -205,9 +209,10 @@ async function loadAll(){
  const missing=[];
  for(const k in S){let all=[],from=0,bad=false;for(;;){const {data,error}=await sb.from(k).select('*').range(from,from+999);if(error){if(['vehicles','jobs','fuel','fines'].includes(k))throw error;bad=true;break}all=all.concat(data);if(data.length<1000)break;from+=1000}S[k]=all;if(bad)missing.push(k)}
  const t=await sb.from('team').select('*').order('added_at');TEAM=t.data||[];
+ {const me=TEAM.find(x=>String(x.email).toLowerCase()===ME);ADMIN=!!me&&(me.role==='admin'||me.role===undefined)}
  const tg=await sb.from('depot_targets').select('*');TARGETS=tg.error?[]:(tg.data||[]);
  const st=await sb.from('settings').select('*').eq('id',1).maybeSingle();if(st.data)SET=st.data;
- $('sync').textContent=missing.length?'Setup needed: run the latest SQL files in Supabase ('+missing.join(', ')+')':'Live · '+ME;render();
+ $('sync').textContent=(ADMIN?'Admin · ':'Coordinator · ')+'';$('sync').textContent=missing.length?'Setup needed: run the latest SQL files in Supabase ('+missing.join(', ')+')':'Live · '+ME+(ADMIN?' (admin)':'');render();
 }
 let live=null;
 function subscribe(){
@@ -226,13 +231,18 @@ function subscribe(){
 let tt;function toast(m,undo){$('tmsg').textContent=m;$('tbtn').style.display=undo?'':'none';$('tbtn').onclick=()=>{undo&&undo();$('toast').style.display='none'};$('toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('toast').style.display='none',undo?7000:4000)}
 
 /* ---------- nav ---------- */
+const GROUPS=[['Operations',['dashboard','vehicles','repairs','availability','renewals','documents','jobs','tyres','mileage']],['Costs',['fuel','expenses','fines','costs']],['Reports',['ledger','mis']],['Setup',['team','log']]];
 function nav(){
  const over=renewals().filter(r=>r.d<0).length;
  const open=S.jobs.filter(j=>j.status&&j.status!=='Closed').length;
  const unpaid=S.fines.filter(f=>f.status==='Unpaid').length;
  const ct={renewals:over,jobs:open,fines:unpaid,repairs:S.repairs.filter(x=>!x.out_at).length};
- $('nav').innerHTML=VIEWS.map(([k,l])=>`<a href="#${k}" ${view===k?'aria-current="page"':''}>${l}${ct[k]?`<span class="ct">${ct[k]}</span>`:''}</a>`).join('');
+ const lab=Object.fromEntries(VIEWS);const g=GROUPS.find(x=>x[1].includes(view))||GROUPS[0];
+ const badge=n=>n?`<span class="ct">${n}</span>`:'';
+ $('nav').innerHTML=`<div class="grp" role="tablist">${GROUPS.map(([n,ks])=>`<a href="#${ks[0]}" ${g[0]===n?'aria-current="true"':''}>${n}${badge(ks.reduce((s,k)=>s+(k==='jobs'?0:ct[k]||0),0))}</a>`).join('')}</div>
+ <div class="sub2">${g[1].map(k=>`<a href="#${k}" ${view===k?'aria-current="page"':''}>${lab[k]}${badge(ct[k])}</a>`).join('')}</div>`;
 }
+
 
 /* ---------- filters ---------- */
 function matches(r,coll){
@@ -576,8 +586,8 @@ function vRoutes(A){
  const di=A.days.findIndex(x=>x.d===SELDAY);
  const dayRows=di<0?[]:S2.asm.map(a=>{const w=S2.working(a.plates,di);return {a,w,short:Math.max(0,a.ideal-w)}});
  const editor=`<details style="margin-top:16px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Edit ASM and ideal routes per depot</summary>
-  <table id="tgtab" style="margin-top:8px"><thead><tr><th>Depot</th><th>ASM</th><th class="n">Ideal routes</th></tr></thead><tbody>${S2.dep.map(d=>`<tr><td class="b">${esc(d.name)}</td><td><input data-tg="${esc(d.name)}" data-f="asm" value="${esc(d.asm||'')}" style="min-height:36px" ${readOnly?'readonly':''}></td><td class="n"><input data-tg="${esc(d.name)}" data-f="ideal_routes" type="number" min="0" value="${esc(d.ideal)}" style="width:90px;min-height:36px;text-align:right" ${readOnly?'readonly':''}></td></tr>`).join('')}</tbody></table>
-  ${readOnly?'':'<div class="bar"><button type="button" class="pri" data-savetg>Save targets</button></div>'}</details>`;
+  <table id="tgtab" style="margin-top:8px"><thead><tr><th>Depot</th><th>ASM</th><th class="n">Ideal routes</th></tr></thead><tbody>${S2.dep.map(d=>`<tr><td class="b">${esc(d.name)}</td><td><input data-tg="${esc(d.name)}" data-f="asm" value="${esc(d.asm||'')}" style="min-height:36px" ${readOnly||!ADMIN?'readonly':''}></td><td class="n"><input data-tg="${esc(d.name)}" data-f="ideal_routes" type="number" min="0" value="${esc(d.ideal)}" style="width:90px;min-height:36px;text-align:right" ${readOnly||!ADMIN?'readonly':''}></td></tr>`).join('')}</tbody></table>
+  ${readOnly||!ADMIN?'<p class="note">Only admins can change route targets.</p>':'<div class="bar"><button type="button" class="pri" data-savetg>Save targets</button></div>'}</details>`;
  if(!S2.hasTargets)return `<h2 style="margin-top:28px">Route coverage by ASM</h2><div class="empty">No route targets yet. Add each depot's ASM and ideal routes below.</div>${editor}`;
  return shortTable('Route coverage by ASM',S2.asm,S2.totA,'ASM')+shortTable('Route coverage by depot',S2.dep,S2.totD,'Depot')+
  `<h2 style="margin-top:28px">Shortage on a selected day</h2><div class="bar" style="margin-top:0"><select id="selday" style="width:auto" aria-label="Day">${dayOpts.map(x=>`<option value="${x.d}" ${x.d===SELDAY?'selected':''}>${x.d} ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][x.wd]}</option>`).join('')}</select></div>
@@ -588,6 +598,38 @@ async function saveTargets(){
  const rows=Object.values(m);const {error}=await sb.from('depot_targets').upsert(rows);
  if(error){toast('Could not save targets: '+error.message);return}
  const r=await sb.from('depot_targets').select('*');TARGETS=r.data||TARGETS;render();toast('Route targets saved.');
+}
+/* ---------- change log ---------- */
+const fmtVal=v=>v==null||v===''?'empty':typeof v==='object'?JSON.stringify(v).slice(0,60):String(v).slice(0,60);
+function changeSummary(c){
+ if(c.action==='update')return Object.entries(c.changes||{}).slice(0,8).map(([k,v])=>`${k}: ${fmtVal(v[0])} → ${fmtVal(v[1])}`).join(' · ');
+ const x=c.changes||{};return ['plate','category','kind','doc_type','event','amount','cost','status','workshop','complaint','month','email','role'].filter(k=>x[k]!=null&&x[k]!=='').slice(0,5).map(k=>`${k}: ${fmtVal(x[k])}`).join(' · ');
+}
+async function loadChanges(coll,id){
+ const box=$('chg');if(!box||!sb)return;
+ const {data,error}=await sb.from('change_log').select('at,user_email,action,changes').eq('table_name',coll).eq('row_id',id).order('at',{ascending:false}).limit(6);
+ if(error||!data||!data.length||!$('chg'))return;
+ $('chg').innerHTML=`<h2>Change history</h2><ul class="list">${data.map(c=>`<li><span>${esc(fdt(c.at))} · <b>${esc(c.user_email||'')}</b> ${esc(c.action==='insert'?'created':c.action==='delete'?'deleted':'changed')}${c.action==='update'?': '+esc(changeSummary(c)):''}</span></li>`).join('')}</ul>`;
+}
+const LGF={tbl:'',user:'',from:'',to:'',q:''};let LOGROWS=null,LOGKEY='';
+async function fetchLog(){
+ const key=JSON.stringify(LGF);if(LOGKEY===key&&LOGROWS)return;LOGKEY=key;LOGROWS=null;
+ let q=sb.from('change_log').select('*').order('at',{ascending:false}).limit(500);
+ if(LGF.tbl)q=q.eq('table_name',LGF.tbl);if(LGF.user)q=q.eq('user_email',LGF.user);
+ if(LGF.from)q=q.gte('at',new Date(LGF.from+'T00:00:00').toISOString());if(LGF.to)q=q.lte('at',new Date(LGF.to+'T23:59:59').toISOString());
+ if(LGF.q)q=q.ilike('plate','%'+LGF.q.replace(/[%_]/g,'')+'%');
+ const {data,error}=await q;LOGROWS=error?{error:error.message}:data;if(view==='log')render();
+}
+function vLog(){
+ if(!LOGROWS){fetchLog();return `<h1>Change log</h1><p class="sub">Loading…</p>`}
+ if(LOGROWS.error)return `<h1>Change log</h1><div class="empty">The change log is not set up yet. Run 11_roles_changelog.sql in Supabase.<br><span class="note">${esc(LOGROWS.error)}</span></div>`;
+ const rows=LOGROWS;
+ return `<h1>Change log</h1><p class="sub">Every record created, changed or deleted, with who did it and when. Nobody can edit or erase this log from the app. Showing the latest ${rows.length} matching changes.</p>
+ <div class="bar"><select id="lgt" style="width:auto" aria-label="Section"><option value="">All sections</option>${Object.entries(TBL).map(([k,l])=>`<option value="${k}" ${LGF.tbl===k?'selected':''}>${l}</option>`).join('')}</select>
+ <select id="lgu" style="width:auto" aria-label="Person"><option value="">Everyone</option>${TEAM.map(t=>`<option ${LGF.user===t.email?'selected':''}>${esc(t.email)}</option>`).join('')}<option ${LGF.user==='system'?'selected':''}>system</option></select>
+ <label class="rl" style="display:flex;gap:6px;align-items:center">From<input id="lgf" type="date" value="${esc(LGF.from)}" style="width:auto"></label><label class="rl" style="display:flex;gap:6px;align-items:center">To<input id="lgto2" type="date" value="${esc(LGF.to)}" style="width:auto"></label>
+ <input class="grow" id="lgq" type="search" placeholder="Plate…" value="${esc(LGF.q)}" aria-label="Plate"><button type="button" data-logcsv>Export CSV</button></div>
+ ${rows.length?`<table class="stack"><thead><tr><th>When</th><th>Who</th><th>Section</th><th>Record</th><th>Action</th><th>What changed</th></tr></thead><tbody>${rows.map(c=>`<tr><td style="white-space:nowrap">${esc(fdt(c.at))}</td><td>${esc(c.user_email||'')}</td><td>${esc(TBL[c.table_name]||c.table_name)}</td><td class="b">${esc(c.plate||c.row_id||'')}</td><td>${c.action==='delete'?'<span class="pill hot">Deleted</span>':c.action==='insert'?'<span class="pill ok">Created</span>':'Changed'}</td><td>${esc(changeSummary(c))}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No changes match.</div>'}`;
 }
 function exportGrid(){
  const A=availData(AM);
@@ -650,12 +692,29 @@ function vMileage(){
  <td class="n">${r.flag==='low'&&r.excess?esc(f1(r.excess))+' L':''}</td><td class="n">${r.cpk!=null&&!r.hrs?'AED '+r.cpk.toFixed(2):''}</td><td class="n">${r.tpk!=null&&!r.hrs?'AED '+r.tpk.toFixed(2):''}</td><td>${esc(r.o&&r.o.notes||'')}</td></tr>`).join('')}</tbody></table></div>
  <p class="note">"vs type" compares each vehicle with the median of its type: below 75% (orange) uses too much fuel, above 150% usually means a reading or fuel entry needs checking. Excess fuel is what a low performer used beyond the type median. Saving an end reading higher than the vehicle's odometer also updates the vehicle.</p>`;
 }
+function odoProblems(pl,rec){
+ const p=[],st=rec.start_km!==''&&rec.start_km!=null?num(rec.start_km):null,en=rec.end_km!==''&&rec.end_km!=null?num(rec.end_km):null;
+ const prev=odoOf(pl,prevMonth(rec.month||OM)),pe=prev&&prev.end_km!=null?num(prev.end_km):null,v=vByPlate(pl),hrs=v&&HOUR_TYPES.has(v.type);
+ if(st!=null&&en!=null&&en<st)p.push({hard:true,t:`${pl}: end reading is lower than the start reading`});
+ if(pe!=null&&st!=null&&st<pe)p.push({t:`${pl}: start ${st.toLocaleString('en-AE')} is lower than last month's end ${pe.toLocaleString('en-AE')}`});
+ if(pe!=null&&en!=null&&en<pe)p.push({t:`${pl}: end ${en.toLocaleString('en-AE')} is lower than last month's end ${pe.toLocaleString('en-AE')}`});
+ if(st!=null&&en!=null&&en-st>(hrs?744:20000))p.push({t:`${pl}: ${(en-st).toLocaleString('en-AE')} ${hrs?'hours':'km'} in one month looks too high`});
+ return p;
+}
+let odoWarned='';
 async function saveOdo(){
  const ch={};document.querySelectorAll('#odotab input.odo').forEach(i=>{const o=odoOf(i.dataset.pl,OM),cur=o&&o[i.dataset.f]!=null?String(num(o[i.dataset.f])):'';if(i.value.trim()!==cur)(ch[i.dataset.pl]??={})[i.dataset.f]=i.value.trim()});
  const pls=Object.keys(ch);if(!pls.length){toast('No changes to save.');return}
- let n=0;toast(`Saving ${pls.length} vehicles…`);
- for(const pl of pls){const o=odoOf(pl,OM)||{plate:pl,month:OM};const rec={...o,...ch[pl]};
-  if(!o.id&&ch[pl].start_km===undefined){const prev=odoOf(pl,prevMonth(OM));if(prev&&prev.end_km!=null)rec.start_km=prev.end_km}
+ const recs={};for(const pl of pls){const o=odoOf(pl,OM)||{plate:pl,month:OM};const rec={...o,...ch[pl]};
+  if(!o.id&&ch[pl].start_km===undefined){const prev=odoOf(pl,prevMonth(OM));if(prev&&prev.end_km!=null)rec.start_km=prev.end_km}recs[pl]=rec}
+ const probs=pls.flatMap(pl=>odoProblems(pl,recs[pl]).map(x=>({...x,pl})));
+ document.querySelectorAll('#odotab input.odo').forEach(i=>{i.style.borderColor=probs.some(x=>x.pl===i.dataset.pl)?'var(--acc)':''});
+ const hard=probs.filter(x=>x.hard);
+ if(hard.length){toast(`${hard.length} reading${hard.length>1?'s have':' has'} an end lower than the start (outlined). Fix ${hard.length>1?'them':'it'} first. ${hard[0].t}`);return}
+ const sig=JSON.stringify(probs.map(x=>x.t));
+ if(probs.length&&odoWarned!==sig){odoWarned=sig;toast(`${probs.length} reading${probs.length>1?'s look':' looks'} wrong (outlined): ${probs[0].t}. Press Save again to save anyway.`);return}
+ odoWarned='';let n=0;toast(`Saving ${pls.length} vehicles…`);
+ for(const pl of pls){const rec=recs[pl];
   try{await put('odometer',rec);n++;const v=vByPlate(pl);if(v&&rec.end_km!==''&&rec.end_km!=null&&num(rec.end_km)>num(v.odo))await put('vehicles',{...v,odo:num(rec.end_km)})}catch(_){break}}
  toast(`Saved readings for ${n} vehicles.`);
 }
@@ -665,14 +724,15 @@ async function importOdo(file){
  const ix=k=>h.findIndex(x=>k.some(y=>x.startsWith(y)));
  const ip=ix(['plate','vehicle']),is=ix(['start','opening','first']),ie=ix(['end','closing','last']),il=ix(['litre','liter','fuelqty','fuelquantity']),ic=ix(['fuelcost','totalfuelcost','cost']),im=ix(['month']);
  if(ip<0||(is<0&&ie<0)){toast('The CSV needs a Plate column and Start km and/or End km columns.');return}
- let n=0,skip=0;
+ let n=0,skip=0;const bad=[],warn=[];
  for(const r of rows.slice(1)){const pl=String(r[ip]||'').trim().toUpperCase();if(!pl)continue;if(!vByPlate(pl)){skip++;continue}
   const m=im>=0&&/^\d{4}-\d{2}$/.test(String(r[im]).trim())?String(r[im]).trim():OM;
   const o=odoOf(pl,m)||{plate:pl,month:m},rec={...o};
   const nm=x=>String(x||'').replace(/,/g,'').trim();
   if(is>=0&&nm(r[is]))rec.start_km=nm(r[is]);if(ie>=0&&nm(r[ie]))rec.end_km=nm(r[ie]);if(il>=0&&nm(r[il]))rec.litres=nm(r[il]);if(ic>=0&&nm(r[ic]))rec.fuel_cost=nm(r[ic]);
+  const pr=odoProblems(pl,rec);if(pr.some(x=>x.hard)){bad.push(pr[0].t);continue}warn.push(...pr.map(x=>x.t));
   try{await put('odometer',rec);n++}catch(_){break}}
- toast(`Imported ${n} readings${skip?`, ${skip} plates not in the fleet list skipped`:''}.`);
+ toast(`Imported ${n} readings${skip?`, ${skip} plates not in the fleet list skipped`:''}${bad.length?`, ${bad.length} skipped because end is below start`:''}${warn.length?`. Check ${warn.length}: ${warn[0]}`:''}.`);
 }
 function vTyres(){
  const f=coll=>sorted(coll,S[coll].filter(r=>matches(r,coll)));
@@ -732,7 +792,7 @@ function render(){
  nav();const m=$('main');
  m.innerHTML=view==='dashboard'?vDash():view==='renewals'?vRenewals():view==='team'?vTeam():
   view==='vehicles'?vList('vehicles','Vehicles','Every vehicle with depot, driver, status and document expiries. Select a row to edit it and see its history.',readOnly?'':`<button type="button" data-imp>Import CSV</button>`):
-  view==='costs'?vCosts():view==='ledger'?vLedger():view==='mis'?vMis():view==='tyres'?vTyres():view==='repairs'?vRepairs():view==='mileage'?vMileage():view==='availability'?vAvailability():
+  view==='costs'?vCosts():view==='log'?vLog():view==='ledger'?vLedger():view==='mis'?vMis():view==='tyres'?vTyres():view==='repairs'?vRepairs():view==='mileage'?vMileage():view==='availability'?vAvailability():
   view==='documents'?vList('documents','Permits and documents','Every permit, pass and document per vehicle, each with its own expiry. A vehicle can have as many as it needs; all of them feed the Renewals page and the daily reminder email.'):
   view==='expenses'?vExpenses():
   view==='jobs'?vList('jobs','Workshop jobs','Services, repairs, tyres and accident work with PR and PO references.'):
@@ -751,6 +811,8 @@ function render(){
  const lq=$('lgquick');if(lq)lq.onchange=()=>{if(lq.value)setQuick('lg',lq.value)};
  const mf=$('misfrom'),mt=$('misto');if(mf)mf.onchange=()=>{if(mf.value){MIS.from=mf.value;if(MIS.from>MIS.to)MIS.to=MIS.from;render()}};if(mt)mt.onchange=()=>{if(mt.value){MIS.to=mt.value;if(MIS.from>MIS.to)MIS.from=MIS.to;render()}};
  const mq=$('misquick');if(mq)mq.onchange=()=>{if(mq.value)setQuick('mis',mq.value)};
+ for(const [id,k] of [['lgt','tbl'],['lgu','user'],['lgf','from'],['lgto2','to']]){const el=$(id);if(el)el.onchange=()=>{LGF[k]=el.value;LOGROWS=null;render()}}
+ const lgq=$('lgq');if(lgq)lgq.onchange=()=>{LGF.q=lgq.value.trim();LOGROWS=null;render()};
  const om=$('omon');if(om)om.onchange=()=>{if(om.value){OM=om.value;render()}};
  const am=$('amon');if(am)am.onchange=()=>{if(am.value){AM=am.value;render()}};
  const em=$('emon');if(em)em.onchange=()=>{EF.month=em.value;render()};
@@ -784,15 +846,36 @@ function openForm(coll,rec,pv){
  cur={coll,rec:rec||{},pv};const r=cur.rec,isNew=!r.id;
  $('frm').innerHTML=`<div class="dh"><h2 style="margin:0">${isNew?'New '+SCH[coll].one:esc(r.plate||SCH[coll].one)}</h2><button type="button" data-close aria-label="Close">Close</button></div>
  <datalist id="plates">${S.vehicles.map(v=>`<option value="${esc(v.plate)}">`).join('')}</datalist><datalist id="workshops">${[...new Set(S.repairs.map(x=>x.workshop).filter(Boolean))].sort().map(w=>`<option value="${esc(w)}">`).join('')}</datalist>
- <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${coll==='repairs'&&!isNew?repairInfo(r):''}${coll==='vehicles'&&!isNew?history(r):''}${cur.pv?`<p class="note" style="padding:0 20px">Saving this also changes ${esc(cur.pv.plate)} to <b>In workshop</b>.</p>`:''}
- ${readOnly?'':`<div class="df"><span>${isNew?'':`<button type="button" data-del>Delete</button>`}${coll==='repairs'&&!isNew&&!r.out_at?` <button type="button" data-release>Vehicle delivered</button>`:''}</span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">Save</button></span></div>`}`;
+ <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${!isNew?'<div class="hist" id="chg"></div>':''}${coll==='repairs'&&!isNew?repairInfo(r):''}${coll==='vehicles'&&!isNew?history(r):''}${cur.pv?`<p class="note" style="padding:0 20px">Saving this also changes ${esc(cur.pv.plate)} to <b>In workshop</b>.</p>`:''}
+ ${readOnly?'':`<div class="df"><span>${isNew||!ADMIN?'':`<button type="button" data-del>Delete</button>`}${coll==='repairs'&&!isNew&&!r.out_at?` <button type="button" data-release>Vehicle delivered</button>`:''}</span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">Save</button></span></div>`}`;
  if(isNew&&coll!=='vehicles'){const d=$('f_date');if(d&&!d.value)d.value=new Date().toISOString().slice(0,10)}
  if(coll==='expenses'){const c=$('f_category'),sc=$('f_sub_category');c.addEventListener('change',()=>{const o=CATS[c.value]||[];sc.innerHTML='<option value=""></option>'+o.map(x=>`<option>${esc(x)}</option>`).join('');if(o.length===1)sc.value=o[0];const sp=$('f_spread_months');if(sp&&!sp.value&&SPREAD_CATS.has(c.value))sp.value='12'})}
  if(coll==='tyres'){const fill=()=>{const pl=($('f_plate').value||'').toUpperCase(),po=$('f_position').value,dt=$('f_date').value;if(!pl||!po)return;
   const prev=S.tyres.filter(x=>x.id!==r.id&&(x.plate||'').toUpperCase()===pl&&x.position===po&&(!dt||String(x.date)<dt)).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
   if(prev){if(!$('f_prev_change_date').value)$('f_prev_change_date').value=prev.date||'';if(!$('f_prev_change_km').value&&prev.fitted_km!=null)$('f_prev_change_km').value=prev.fitted_km}};
   ['f_plate','f_position','f_date'].forEach(id=>$(id).addEventListener('change',fill))}
+ if(!isNew)loadChanges(coll,r.id);
  $('dlg').showModal();
+}
+function dataWarnings(coll,rec){
+ const w=[],P=String(rec.plate||'').toUpperCase(),same=x=>x.id!==rec.id&&String(x.plate||'').toUpperCase()===P;
+ if(SCH[coll].f.some(f=>f[2]==='plate')&&P&&!vByPlate(P))w.push(`Plate ${P} is not in the fleet list. Check the number, or add the vehicle first.`);
+ const amtKey={expenses:'amount',fuel:'amount',jobs:'cost',fines:'amount'}[coll];
+ if(amtKey&&rec.date&&num(rec[amtKey])){
+  const bill=coll==='jobs'?(rec.pr||rec.po||''):coll==='fines'?(rec.ticket||''):(rec.ref||rec.voucher_no||'');
+  const dup=S[coll].find(x=>same(x)&&x.date===rec.date&&Math.abs(num(x[amtKey])-num(rec[amtKey]))<0.01&&(!bill||[x.ref,x.voucher_no,x.pr,x.po,x.ticket].includes(bill)));
+  if(dup)w.push(`A ${SCH[coll].one} for ${P} on ${fd(rec.date)} for ${aed(rec[amtKey])}${bill?' with bill no. '+bill:''} already exists. This may be a duplicate.`);
+  if(coll==='fines'&&rec.ticket){const d2=S.fines.find(x=>x.id!==rec.id&&x.ticket===rec.ticket);if(d2&&d2!==dup)w.push(`Ticket ${rec.ticket} is already recorded for ${d2.plate}.`)}
+ }
+ if(coll==='repairs'&&rec.promised_date&&rec.in_at&&rec.promised_date<ld(rec.in_at))w.push('The promised delivery date is before the date in.');
+ if(coll==='vehicles'&&num(rec.odo)&&cur.rec.odo!=null&&num(rec.odo)<num(cur.rec.odo))w.push(`The odometer (${num(rec.odo).toLocaleString('en-AE')} km) is lower than before (${num(cur.rec.odo).toLocaleString('en-AE')} km).`);
+ return w;
+}
+function showWarnings(w,btn){
+ let box=$('fwarn');if(!box){box=document.createElement('div');box.id='fwarn';box.className='card';box.style.cssText='margin:0 20px 12px;border-color:var(--acc)';$('frm').querySelector('.df').before(box)}
+ box.innerHTML=`<b style="color:var(--acc)">Please check before saving</b><ul style="margin:6px 0 0;padding-left:18px">${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+ if(btn){btn.textContent='Save anyway';btn.classList.add('warn')}
+ cur.warned=JSON.stringify(w);
 }
 $('frm').addEventListener('submit',async e=>{
  e.preventDefault();if(readOnly||!cur)return;
@@ -808,6 +891,7 @@ $('frm').addEventListener('submit',async e=>{
  }
  const rec={...cur.rec};
  for(const[k,,t]of SCH[cur.coll].f){const el=$('f_'+k);if(!el)continue;const v=el.value.trim();rec[k]=t==='num'?(v===''?'':num(v)):t==='plate'?v.toUpperCase():t==='datetime'?(v?new Date(v).toISOString():''):v}
+ {const w=dataWarnings(cur.coll,rec);if(w.length&&cur.warned!==JSON.stringify(w)){showWarnings(w,btn);return}}
  if(cur.coll==='vehicles'){rec.plate=String(rec.plate).toUpperCase();if(S.vehicles.some(v=>v.id!==rec.id&&(v.plate||'').toUpperCase()===rec.plate)){toast('That plate number is already in the fleet list.');return}
   const was=cur.rec.status,now=rec.status,open=openRepair(rec.plate);
   if(now==='In workshop'&&was!=='In workshop'&&!open){openForm('repairs',{plate:rec.plate,in_at:new Date().toISOString()},rec);return}
@@ -868,6 +952,7 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.sendws!==undefined)openForm('repairs',{in_at:new Date().toISOString()});
  else if(t.dataset.fixws){const v=S.vehicles.find(x=>x.id===t.dataset.fixws);if(v)openForm('repairs',{plate:v.plate,in_at:new Date().toISOString()})}
  else if(t.dataset.expgrid!==undefined)exportGrid();
+ else if(t.dataset.logcsv!==undefined){const rows=Array.isArray(LOGROWS)?LOGROWS:[];dlCsv(`romana-change-log-${today()}.csv`,[['When','Who','Section','Record','Action','What changed'].map(csvCell).join(','),...rows.map(c=>[c.at,c.user_email,TBL[c.table_name]||c.table_name,c.plate||c.row_id,c.action,c.action==='update'?changeSummary(c):JSON.stringify(c.changes)].map(csvCell).join(','))])}
  else if(t.dataset.print!==undefined){try{window.print()}catch(_){toast('Printing is not available here.')}}
  else if(t.dataset.lgcsv!==undefined){dlCsv(`romana-expense-statement-${LG.plate||'all'}-${LG.from}-to-${LG.to}.csv`,ledgerRows().map(r=>r.map(csvCell).join(',')))}
  else if(t.dataset.lgxlsx!==undefined){t.disabled=true;await saveXlsx(`romana-expense-statement-${LG.plate||'all'}-${LG.from}-to-${LG.to}.xlsx`,[['Expense statement',ledgerRows()]]);t.disabled=false}
@@ -887,23 +972,27 @@ document.addEventListener('click',async e=>{
 document.addEventListener('click',e=>{const tr=e.target.closest('tr.lgv');if(!tr)return;
  if(view==='mis'){LG.from=MIS.from+'-01';LG.to=lastDay(MIS.to)}LG.plate=tr.dataset.lgp;LG.src=LG.cat=LG.dep=LG.pay='';if(view!=='ledger')location.hash='ledger';else render();window.scrollTo(0,0)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.open)e.target.click()});
-function route(){const h=location.hash.slice(1);view=VIEWS.some(v=>v[0]===h)?h:'dashboard';Q.status='';render()}
+function route(){const h=location.hash.slice(1);view=VIEWS.some(v=>v[0]===h)?h:'dashboard';if(view==='log')LOGROWS=null;Q.status='';render()}
 addEventListener('hashchange',route);
 $('dlg').addEventListener('close',()=>render());
 
 /* ---------- team view ---------- */
 function vTeam(){
- return `<h1>Team and reminder emails</h1><p class="sub">Only people on this list can open the fleet data. Everyone ticked gets the daily renewal email.</p>
+ const roleSel=t=>ADMIN&&t.email!==ME?`<select data-role="${esc(t.email)}" style="width:auto;min-height:36px" aria-label="Role for ${esc(t.email)}"><option value="coordinator" ${t.role!=='admin'?'selected':''}>Coordinator</option><option value="admin" ${t.role==='admin'?'selected':''}>Admin</option></select>`:`<span class="pill ${t.role==='admin'?'ok':''}">${t.role==='admin'?'Admin':'Coordinator'}</span>`;
+ return `<h1>Team and reminder emails</h1><p class="sub">Only people on this list can open the fleet data. Admins can do everything. Coordinators can add and edit records but cannot delete them, change the team, the reminder window or route targets. ${ADMIN?'':'<b>You are a coordinator, so this page is read-only for you.</b>'}</p>
  <div class="cols" style="margin-top:20px"><div class="card"><h2>People with access</h2>
- <table class="stack"><thead><tr><th>Email</th><th>Name</th><th>Reminder</th><th></th></tr></thead><tbody>${TEAM.map(t=>`<tr><td class="b">${esc(t.email)}</td><td>${esc(t.name||'')}</td><td><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:22px;min-height:22px" data-rem="${esc(t.email)}" ${t.receives_reminders?'checked':''}> Daily email</label></td><td>${t.email===ME?'<span class="note">You</span>':`<button type="button" data-rmteam="${esc(t.email)}">Remove</button>`}</td></tr>`).join('')}</tbody></table>
- <form id="tform" class="bar"><input class="grow" id="temail" type="email" placeholder="coordinator@company.com" required aria-label="Email"><input id="tname" placeholder="Name" style="width:auto;flex:1 1 140px" aria-label="Name"><button class="pri" type="submit">Add person</button></form>
- <p class="note">After adding someone here, create their login in Supabase: Authentication → Users → Add user → Create new user (tick Auto Confirm). Then give them the email and password.</p></div>
- <div class="card"><h2>Reminder window</h2><p class="sub" style="margin-bottom:12px">The daily email lists everything overdue, renewals due within this many days, services due by odometer, and jobs awaiting approval.</p>
- <form id="sform" class="bar"><input id="sdays" type="number" min="1" max="120" value="${esc(SET.reminder_days)}" style="width:110px" aria-label="Days ahead"><span>days ahead</span><button type="submit">Save</button></form></div></div>`;
+ <table class="stack"><thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Reminder</th><th></th></tr></thead><tbody>${TEAM.map(t=>`<tr><td class="b">${esc(t.email)}</td><td>${esc(t.name||'')}</td><td>${roleSel(t)}</td><td><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:22px;min-height:22px" data-rem="${esc(t.email)}" ${t.receives_reminders?'checked':''} ${ADMIN?'':'disabled'}> Daily email</label></td><td>${t.email===ME?'<span class="note">You</span>':ADMIN?`<button type="button" data-rmteam="${esc(t.email)}">Remove</button>`:''}</td></tr>`).join('')}</tbody></table>
+ ${ADMIN?`<form id="tform" class="bar"><input class="grow" id="temail" type="email" placeholder="coordinator@company.com" required aria-label="Email"><input id="tname" placeholder="Name" style="width:auto;flex:1 1 140px" aria-label="Name"><select id="trole" style="width:auto" aria-label="Role"><option value="coordinator">Coordinator</option><option value="admin">Admin</option></select><button class="pri" type="submit">Add person</button></form>
+ <p class="note">After adding someone here, create their login in Supabase: Authentication → Users → Add user → Create new user (tick Auto Confirm). Then give them the email and password. Admins also receive the weekly backup email.</p>`:''}</div>
+ <div class="card"><h2>Reminder window</h2><p class="sub" style="margin-bottom:12px">The daily email lists everything overdue, renewals due within this many days, services due by odometer, late workshop deliveries and jobs awaiting approval.</p>
+ <form id="sform" class="bar"><input id="sdays" type="number" min="1" max="120" value="${esc(SET.reminder_days)}" style="width:110px" aria-label="Days ahead" ${ADMIN?'':'readonly'}><span>days ahead</span>${ADMIN?'<button type="submit">Save</button>':''}</form></div></div>`;
 }
+document.addEventListener('change',async e=>{const em=e.target.dataset&&e.target.dataset.role;if(!em||!ADMIN)return;
+ const {error}=await sb.from('team').update({role:e.target.value}).eq('email',em);if(error){toast('Could not change role: '+error.message);render();return}
+ const t=TEAM.find(x=>x.email===em);if(t)t.role=e.target.value;toast(`${em} is now ${e.target.value==='admin'?'an admin':'a coordinator'}.`)});
 document.addEventListener('submit',async e=>{
  if(e.target.id==='tform'){e.preventDefault();const em=$('temail').value.trim().toLowerCase(),nm=$('tname').value.trim();if(!em)return;
-  const {error}=await sb.from('team').upsert({email:em,name:nm||null});if(error){toast('Could not add: '+error.message);return}
+  const {error}=await sb.from('team').upsert({email:em,name:nm||null,role:($('trole')||{}).value||'coordinator'});if(error){toast('Could not add: '+error.message);return}
   const r=await sb.from('team').select('*').order('added_at');TEAM=r.data||TEAM;render();toast('Added '+em+'.')}
  if(e.target.id==='sform'){e.preventDefault();const d=Math.max(1,Math.min(120,parseInt($('sdays').value)||30));
   const {error}=await sb.from('settings').update({reminder_days:d}).eq('id',1);if(error){toast('Could not save: '+error.message);return}SET.reminder_days=d;toast('Reminder window saved.')}

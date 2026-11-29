@@ -1,0 +1,160 @@
+// Browser tests for the web app and the mobile app, using synthetic data and a fake database.
+// Run: node tests/ui.mjs   (CI installs Chromium with: npx playwright install --with-deps chromium)
+import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { seed, MON, prevMon } from './seed.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const WEB = pathToFileURL(path.join(root, 'app/index.html')).href;
+const MOB = pathToFileURL(path.join(root, 'app/m/index.html')).href;
+const MOCK = readFileSync(path.join(root, 'tests/mock-supabase.js'), 'utf8');
+let XLSX_JS = ''; try { XLSX_JS = readFileSync(path.join(root, 'node_modules/xlsx/dist/xlsx.full.min.js'), 'utf8'); } catch {}
+
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+let passed = 0; const failed = [];
+function ok(cond, msg) { if (!cond) throw new Error(msg); }
+
+async function open(url, { email = 'admin@test.local', width = 1366, height = 900, data } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(String(e)));
+  await page.addInitScript(s => { window.__SEED = s; }, data || seed());
+  await page.route('**/supabase.js', r => r.fulfill({ body: MOCK, contentType: 'application/javascript' }));
+  await page.route('**/config.js', r => r.fulfill({ body: 'window.RGC_CONFIG={supabaseUrl:"https://test.local",supabaseKey:"test"}', contentType: 'application/javascript' }));
+  await page.route('**/xlsx.full.min.js', r => XLSX_JS ? r.fulfill({ body: XLSX_JS, contentType: 'application/javascript' }) : r.continue());
+  await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
+  await page.goto(url);
+  if (email) {
+    await page.fill('#lemail', email); await page.fill('#lpass', 'test');
+    await page.click('#lform button[type=submit]');
+    await page.waitForTimeout(400);
+  }
+  return page;
+}
+const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(150); };
+
+async function test(name, fn) {
+  let page;
+  try { page = await fn(); if (page && page.errors && page.errors.length) throw new Error('JavaScript errors: ' + page.errors.join(' | ')); passed++; console.log('  ✓ ' + name); }
+  catch (e) { failed.push(name); console.log('  ✗ ' + name + '\n      ' + e.message); }
+  finally { if (page) await page.context().close(); }
+}
+
+console.log('Web app');
+await test('rejects someone not on the team', async () => {
+  const p = await open(WEB, { email: 'stranger@test.local' });
+  ok((await p.textContent('#lmsg')).includes('not on the fleet team'), 'stranger was not rejected');
+  return p;
+});
+const VIEWS = ['dashboard','vehicles','repairs','availability','renewals','documents','jobs','tyres','mileage','fuel','expenses','fines','costs','ledger','mis','team','log'];
+for (const [w, label] of [[1366, 'desktop'], [390, 'phone']]) {
+  await test(`every page opens without errors or sideways scrolling (${label})`, async () => {
+    const p = await open(WEB, { width: w });
+    for (const v of VIEWS) {
+      await go(p, v);
+      ok(await p.locator('main h1').count() > 0, `${v}: no heading`);
+      const ov = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      ok(ov <= 1, `${v}: page is ${ov}px wider than the screen`);
+    }
+    if (w === 390) { const h = await p.evaluate(() => document.getElementById('nav').offsetHeight); ok(h < 130, `menu is ${h}px tall on a phone`); }
+    return p;
+  });
+}
+await test('adds a vehicle and refuses a duplicate plate', async () => {
+  const p = await open(WEB); await go(p, 'vehicles');
+  await p.click('[data-add=vehicles]'); await p.fill('#f_plate', '20001'); await p.selectOption('#f_status', 'Active'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => window.__DB.vehicles.some(v => v.plate === '20001')), 'vehicle not saved');
+  await p.click('[data-add=vehicles]'); await p.fill('#f_plate', '20001'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
+  ok((await p.textContent('#tmsg')).includes('already in the fleet'), 'duplicate plate not refused');
+  return p;
+});
+await test('In workshop asks for details, delivery closes it', async () => {
+  const p = await open(WEB); await go(p, 'vehicles'); await p.fill('#q', '10010'); await p.waitForTimeout(200);
+  await p.click('tr[data-open]'); await p.selectOption('#f_status', 'In workshop'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(150);
+  ok((await p.textContent('#frm h2')).includes('workshop entry'), 'workshop popup did not open');
+  await p.fill('#f_workshop', 'Garage X'); await p.fill('#f_complaint', 'Noise'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(250);
+  let st = await p.evaluate(() => ({ v: window.__DB.vehicles.find(v => v.plate === '10010').status, open: window.__DB.repairs.some(r => r.plate === '10010' && !r.out_at) }));
+  ok(st.v === 'In workshop' && st.open, 'vehicle/workshop entry not saved: ' + JSON.stringify(st));
+  await p.click('tr[data-open]'); await p.selectOption('#f_status', 'Active'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(150);
+  ok((await p.textContent('#frm h2')).includes('delivered'), 'delivery popup did not open');
+  await p.click('#frm button[type=submit]'); await p.waitForTimeout(250);
+  st = await p.evaluate(() => ({ v: window.__DB.vehicles.find(v => v.plate === '10010').status, open: window.__DB.repairs.some(r => r.plate === '10010' && !r.out_at) }));
+  ok(st.v === 'Active' && !st.open, 'delivery not saved: ' + JSON.stringify(st));
+  return p;
+});
+await test('warns on an unknown plate and a duplicate bill', async () => {
+  const p = await open(WEB); await go(p, 'expenses');
+  await p.click('[data-add=expenses]'); await p.fill('#f_plate', '99999'); await p.selectOption('#f_payment_type', 'Petty cash'); await p.selectOption('#f_category', 'Recovery'); await p.fill('#f_amount', '50');
+  await p.click('#frm button[type=submit]'); await p.waitForTimeout(150);
+  ok((await p.textContent('#fwarn')).includes('not in the fleet list'), 'unknown plate not flagged');
+  ok(!(await p.evaluate(() => window.__DB.expenses.some(e => e.plate === '99999'))), 'saved before confirmation');
+  await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => window.__DB.expenses.some(e => e.plate === '99999')), 'Save anyway did not save');
+  await p.click('[data-add=expenses]'); await p.fill('#f_plate', '10002'); await p.fill('#f_date', `${MON}-04`); await p.selectOption('#f_payment_type', 'Petty cash'); await p.selectOption('#f_category', 'Recovery'); await p.fill('#f_amount', '250'); await p.fill('#f_ref', 'B-77');
+  await p.click('#frm button[type=submit]'); await p.waitForTimeout(150);
+  ok((await p.textContent('#fwarn')).includes('duplicate'), 'duplicate bill not flagged');
+  return p;
+});
+await test('odometer: blocks end below start, warns below last month', async () => {
+  const p = await open(WEB); await go(p, 'mileage'); await p.fill('#q', '10001'); await p.waitForTimeout(200);
+  await p.fill('input[data-pl="10001"][data-f="start_km"]', '96000'); await p.fill('input[data-pl="10001"][data-f="end_km"]', '95500');
+  await p.click('[data-saveodo]'); await p.waitForTimeout(150);
+  ok((await p.textContent('#tmsg')).includes('lower than the start'), 'end<start not blocked');
+  await p.fill('input[data-pl="10001"][data-f="start_km"]', '94000'); await p.fill('input[data-pl="10001"][data-f="end_km"]', '99000');
+  await p.click('[data-saveodo]'); await p.waitForTimeout(150);
+  ok((await p.textContent('#tmsg')).includes('Press Save again'), 'start below last month not warned');
+  ok(!(await p.evaluate(m => window.__DB.odometer.some(o => o.plate === '10001' && o.month === m), MON)), 'saved before confirmation');
+  await p.click('[data-saveodo]'); await p.waitForTimeout(300);
+  ok(await p.evaluate(m => window.__DB.odometer.some(o => o.plate === '10001' && o.month === m && Number(o.end_km) === 99000), MON), 'second save did not save');
+  return p;
+});
+await test('coordinator cannot delete or manage the team', async () => {
+  const p = await open(WEB, { email: 'coord@test.local' }); await go(p, 'vehicles');
+  await p.click('tr[data-open] >> nth=0'); await p.waitForTimeout(100);
+  ok(await p.locator('#frm [data-del]').count() === 0, 'coordinator sees Delete');
+  await p.click('#frm [data-close] >> nth=0'); await go(p, 'team');
+  ok(await p.locator('#tform').count() === 0, 'coordinator can add people');
+  ok(await p.locator('[data-rmteam]').count() === 0, 'coordinator can remove people');
+  return p;
+});
+await test('admin can delete, and the change log records who did it', async () => {
+  const p = await open(WEB); await go(p, 'fines');
+  await p.click('tr[data-open] >> nth=0'); await p.click('#frm [data-del]'); await p.click('#frm [data-del]'); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => window.__DB.fines.length === 0), 'admin delete failed');
+  await go(p, 'log'); await p.waitForTimeout(250);
+  const t = await p.textContent('main');
+  ok(t.includes('admin@test.local') && t.includes('Deleted'), 'change log missing the delete');
+  return p;
+});
+await test('expense statement and MIS report build, Excel downloads', async () => {
+  const p = await open(WEB); await go(p, 'ledger'); await p.selectOption('#lgquick', 'q'); await p.waitForTimeout(200);
+  ok((await p.textContent('main .kpis')).includes('AED'), 'statement totals missing');
+  await go(p, 'mis'); await p.waitForTimeout(300);
+  ok((await p.textContent('main h1')).includes('Fleet MIS'), 'MIS did not render');
+  if (XLSX_JS) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-misxlsx]')]); ok((await d.suggestedFilename()).endsWith('.xlsx'), 'no Excel file'); }
+  return p;
+});
+await test('monthly cost spreads a 12-month permit', async () => {
+  const p = await open(WEB); await go(p, 'costs');
+  await p.fill('#fmon', prevMon); await p.dispatchEvent('#fmon', 'change'); await p.waitForTimeout(150);
+  const t = await p.textContent('main');
+  ok(!t.includes('AED 1,200') , 'permit counted in full instead of spread');
+  return p;
+});
+
+console.log('Mobile app');
+await test('home shows active and not active, sends a vehicle to the workshop', async () => {
+  const p = await open(MOB, { width: 390, height: 844 });
+  ok((await p.textContent('main h1')).includes('active'), 'home heading missing');
+  await p.click('nav a[href="#vehicles"]'); await p.fill('#vq', '10012'); await p.waitForTimeout(200); await p.click('.item');
+  await p.click('[data-sendv]'); await p.fill('#s_ws', 'Garage M'); await p.click('#fsend [type=submit]'); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => window.__DB.repairs.some(r => r.plate === '10012' && !r.out_at)), 'mobile send-to-workshop failed');
+  return p;
+});
+
+await browser.close();
+console.log(`\n${passed} passed, ${failed.length} failed`);
+if (failed.length) process.exit(1);

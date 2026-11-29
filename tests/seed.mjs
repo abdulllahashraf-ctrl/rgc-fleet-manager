@@ -1,0 +1,32 @@
+// Synthetic test data only. No real plates, people or company figures.
+const pad = n => String(n).padStart(2, '0');
+const now = new Date();
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = n => { const d = new Date(now); d.setDate(d.getDate() + n); return ymd(d); };
+const MON = ymd(now).slice(0, 7);
+const prevMon = (() => { const d = new Date(now.getFullYear(), now.getMonth() - 1, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; })();
+const depots = ['North', 'South', 'East'];
+export function seed() {
+  const vehicles = [];
+  for (let i = 0; i < 24; i++) {
+    const type = i < 18 ? 'Truck' : i < 21 ? 'Car' : 'Forklift';
+    vehicles.push({ id: 'v' + i, plate: String(10001 + i), code: 'T', type, category: i % 6 === 0 ? 'SB' : '5G', make: 'Testmake', model: type === 'Truck' ? 'BOX' : 'MODEL', year: 2018 + (i % 6), depot: depots[i % 3], coordinator: 'Coord ' + (i % 3), company: 'TESTCO', status: 'Active', odo: 100000 + i * 1000, next_svc_km: i === 2 ? 100500 + 2000 : null, reg_exp: i === 1 ? addDays(-3) : i === 3 ? addDays(12) : addDays(200), ins_exp: addDays(150) });
+  }
+  vehicles[4].status = 'In workshop';
+  return {
+    vehicles,
+    team: [{ email: 'admin@test.local', name: 'Admin', role: 'admin', receives_reminders: true, added_at: '1' }, { email: 'coord@test.local', name: 'Coord', role: 'coordinator', receives_reminders: true, added_at: '2' }],
+    settings: [{ id: 1, reminder_days: 30 }],
+    depot_targets: depots.map(d => ({ depot_group: d, asm: 'ASM ' + d, ideal_routes: 5 })),
+    repairs: [{ id: 'r1', plate: '10005', in_at: new Date(now.getTime() - 9 * 864e5).toISOString(), out_at: null, workshop: 'Test Garage', complaint: 'Brakes', promised_date: addDays(-1), original_eta: addDays(-4), eta_history: [{ eta: addDays(-4), at: null }, { eta: addDays(-1), at: null }], remarks: 'Parts pending' }],
+    jobs: [{ id: 'j1', plate: '10001', date: MON + '-02', kind: 'Repair', vendor: 'Test Garage', cost: 500, status: 'Awaiting approval', pr: 'PR-1' }],
+    fuel: [{ id: 'f1', plate: '10001', date: MON + '-03', litres: 100, amount: 300, mode: 'Fuel card' }],
+    expenses: [{ id: 'e1', plate: '10002', date: MON + '-04', payment_type: 'Petty cash', category: 'Recovery', amount: 250, ref: 'B-77' }, { id: 'e2', plate: '10003', date: prevMon + '-10', payment_type: 'Company card', category: 'Permit', sub_category: 'RTA permit', amount: 1200, spread_months: 12 }],
+    fines: [{ id: 'x1', plate: '10001', date: MON + '-05', amount: 400, status: 'Unpaid', ticket: 'T-1' }],
+    documents: [{ id: 'd1', plate: '10006', doc_type: 'RTA permit', expiry: addDays(5) }],
+    tyres: [], tyre_events: [],
+    odometer: [{ id: 'o1', plate: '10001', month: prevMon, start_km: 90000, end_km: 95000, litres: 1200, fuel_cost: 3600 }],
+    change_log: []
+  };
+}
+export { MON, prevMon, addDays };
