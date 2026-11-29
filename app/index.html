@@ -81,7 +81,8 @@ dialog::backdrop{background:#0008}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:none;gap:12px;align-items:center;z-index:9;font-size:14px;max-width:92vw}
 #toast button{min-height:34px;background:transparent;color:var(--acc);border-color:var(--acc)}
 .scroll{overflow-x:auto}
-@media print{header.top,nav,.bar,.noprint,#toast,dialog{display:none!important}body{background:#fff;color:#000}.band{padding:0}.card,table,.kpis{break-inside:avoid;border-color:#bbb}.kpi,table{background:#fff}h1{font-size:24px}.scroll{overflow:visible}table{font-size:10.5px}th,td{padding:4px 6px}.printhead{display:block!important}}
+.printonly{display:none}
+@media print{.printonly{display:block!important}header.top,nav,.bar,.noprint,#toast,dialog{display:none!important}body{background:#fff;color:#000}.band{padding:0}.card,table,.kpis{break-inside:avoid;border-color:#bbb}.kpi,table{background:#fff}h1{font-size:24px}.scroll{overflow:visible}table{font-size:10.5px}th,td{padding:4px 6px}.printhead{display:block!important}}
 .printhead{display:none;margin-bottom:12px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(8em + 12px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.stack tfoot tr{display:block}.row{grid-template-columns:6em minmax(0,1fr) auto}}
 @media(prefers-reduced-motion:no-preference){.mk{animation:rise .5s ease-out both}@keyframes rise{from{transform:scaleY(0)}}}
@@ -290,16 +291,22 @@ function vList(coll,title,sub,extra){
  const rows=sorted(coll,S[coll].filter(r=>matches(r,coll)));
  return `<h1>${title}</h1><p class="sub">${sub}</p>${toolbar(coll,extra)}${table(coll,rows)}`;
 }
+const WINL={over:'Overdue only','30':'Next 30 days','60':'Next 60 days','90':'Next 90 days',all:'All dates'};
+const renewFiltered=()=>{const w=Q.win;return renewals().filter(r=>(!Q.depot||r.v.depot===Q.depot)&&rtypeOk(r)&&(w==='all'||(w==='over'?r.d<0:r.d<=+w)))};
+const renewFilterTxt=()=>[WINL[Q.win],Q.rtype?(RTYPE[Q.rtype]?.[0]||Q.rtype):'All renewal types',Q.depot||'All depots'].join(' · ');
+const renewVeh=r=>r.v.id?r.v:(vByPlate(r.v.plate)||r.v);
+function renewRows(){return [['Status','Days left','Plate','Renewal','Expiry date','Registration expiry','Insurance expiry','Depot','Company','Driver'],...renewFiltered().map(r=>{const v=renewVeh(r);return [r.d<0?'Overdue':r.d===0?'Due today':'Due',r.d,r.v.plate||'',r.kind,fd(r.date),fd(v.reg_exp),fd(v.ins_exp),r.v.depot||'',v.company||'',r.v.driver||'']})]}
 function vRenewals(){
- const w=Q.win,all=renewals().filter(r=>(!Q.depot||r.v.depot===Q.depot)&&rtypeOk(r)&&(w==='all'||(w==='over'?r.d<0:r.d<=+w)));
+ const w=Q.win,all=renewFiltered();
  const sv=svcDue().filter(s=>!Q.depot||s.v.depot===Q.depot);
  return `<h1>Renewals and services due</h1><p class="sub">Registration, insurance and every permit on the Permits page, nearest expiry first.</p>
  <div class="bar"><select id="fwin" style="width:auto" aria-label="Window">${[['over','Overdue only'],['30','Next 30 days'],['60','Next 60 days'],['90','Next 90 days'],['all','All dates']].map(([v,l])=>`<option value="${v}" ${w===v?'selected':''}>${l}</option>`).join('')}</select>
  <select id="frt" aria-label="Renewal type" style="width:auto"><option value="">All renewal types</option>${Object.entries(RTYPE).map(([v,[l]])=>`<option value="${v}" ${Q.rtype===v?'selected':''}>${l}</option>`).join('')}${[...new Set(S.documents.map(x=>x.doc_type).filter(t=>t&&!/^(Registration|Insurance)/i.test(t)))].sort().map(t=>`<option ${Q.rtype===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
- <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select><span class="sub" style="margin:0">${all.length} due</span></div>
+ <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select><span class="sub" style="margin:0">${all.length} due</span><span style="flex:1"></span><button type="button" data-rnxlsx ${all.length?'':'disabled'}>Download Excel</button><button type="button" data-rnpdf ${all.length?'':'disabled'}>Print / PDF</button></div>
+ <p class="printonly" style="margin:0 0 10px"><b>Filters:</b> ${esc(renewFilterTxt())} · ${all.length} renewals · printed ${fd(today())}</p>
  ${all.length?`<div class="scroll"><table class="stack"><thead><tr><th>Due</th><th>Plate</th><th>Renewal</th><th>Expiry date</th><th>Registration expiry</th><th>Insurance expiry</th><th>Depot</th><th>Driver</th></tr></thead><tbody>${all.map(r=>{const v=r.v.id?r.v:(vByPlate(r.v.plate)||r.v),ex=d=>d?`<span class="${days(d)<=30?'due hot':''}">${fd(d)}</span>`:'';return `<tr data-open="${r.doc?'documents':'vehicles'}" data-id="${esc(r.doc?r.doc.id:r.v.id)}" tabindex="0"><td class="due ${r.d<=30?'hot':''}">${dueTxt(r.d)}</td><td class="b">${esc(r.v.plate)}</td><td>${esc(r.kind)}</td><td>${fd(r.date)}</td><td data-l="Registration expiry">${ex(v.reg_exp)}</td><td data-l="Insurance expiry">${ex(v.ins_exp)}</td><td>${esc(r.v.depot)}</td><td>${esc(r.v.driver)}</td></tr>`}).join('')}</tbody></table></div>`:`<div class="empty">No renewals match these filters.</div>`}
- <h2 style="margin-top:32px">Service due by odometer</h2><p class="sub" style="margin-bottom:12px">Vehicles within 1,000 km of their next service, or past it.</p>
- ${sv.length?`<table class="stack"><thead><tr><th>Plate</th><th>Depot</th><th class="n">Odometer</th><th class="n">Service at</th><th class="n">Remaining</th></tr></thead><tbody>${sv.map(s=>`<tr data-open="vehicles" data-id="${esc(s.v.id)}" tabindex="0"><td class="b">${esc(s.v.plate)}</td><td>${esc(s.v.depot)}</td><td class="n">${km(s.v.odo)}</td><td class="n">${km(s.v.next_svc_km)}</td><td class="n due ${s.left<=0?'hot':''}">${s.left<=0?`${km(-s.left)} over`:km(s.left)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No services due by odometer.</div>`}`;
+ <div class="${Q.rtype?'noprint':''}"><h2 style="margin-top:32px">Service due by odometer</h2><p class="sub" style="margin-bottom:12px">Vehicles within 1,000 km of their next service, or past it.</p>
+ ${sv.length?`<table class="stack"><thead><tr><th>Plate</th><th>Depot</th><th class="n">Odometer</th><th class="n">Service at</th><th class="n">Remaining</th></tr></thead><tbody>${sv.map(s=>`<tr data-open="vehicles" data-id="${esc(s.v.id)}" tabindex="0"><td class="b">${esc(s.v.plate)}</td><td>${esc(s.v.depot)}</td><td class="n">${km(s.v.odo)}</td><td class="n">${km(s.v.next_svc_km)}</td><td class="n due ${s.left<=0?'hot':''}">${s.left<=0?`${km(-s.left)} over`:km(s.left)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No services due by odometer.</div>`}</div>`;
 }
 const inMon=(r,m)=>String(r.date||'').startsWith(m);
 const finesCost=f=>f.status!=='Recovered from driver'&&f.status!=='Disputed'?num(f.amount):0;
@@ -473,7 +480,7 @@ function vMis(){
 async function loadXlsx(){if(window.XLSX)return window.XLSX;await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});return window.XLSX}
 async function saveXlsx(name,sheets){
  let X;try{X=await loadXlsx()}catch(_){toast('Could not load the Excel library. Use Export CSV instead.');return}
- const wb=X.utils.book_new();for(const [nm,rows] of sheets){const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=(rows[0]||[]).map((_,i)=>({wch:Math.min(40,Math.max(10,...rows.slice(0,200).map(r=>String(r[i]??'').length+2)))}));X.utils.book_append_sheet(wb,ws,nm.slice(0,31))}
+ const wb=X.utils.book_new();for(const [nm,rows] of sheets){const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=(rows.reduce((m,r)=>r.length>m.length?r:m,[])).map((_,i)=>({wch:Math.min(40,Math.max(10,...rows.slice(0,200).map(r=>String(r[i]??'').length+2)))}));X.utils.book_append_sheet(wb,ws,nm.slice(0,31))}
  X.writeFile(wb,name);
 }
 function misSheets(){
@@ -1019,6 +1026,8 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.print!==undefined){try{window.print()}catch(_){toast('Printing is not available here.')}}
  else if(t.dataset.lgcsv!==undefined){dlCsv(`romana-expense-statement-${LG.plate||'all'}-${LG.from}-to-${LG.to}.csv`,ledgerRows().map(r=>r.map(csvCell).join(',')))}
  else if(t.dataset.lgxlsx!==undefined){t.disabled=true;await saveXlsx(`romana-expense-statement-${LG.plate||'all'}-${LG.from}-to-${LG.to}.xlsx`,[['Expense statement',ledgerRows()]]);t.disabled=false}
+ else if(t.dataset.rnxlsx!==undefined){t.disabled=true;const rows=renewRows();await saveXlsx(`romana-renewals-${[Q.win,Q.rtype,Q.depot].filter(Boolean).join('-').replace(/[^\w-]+/g,'_')}-${today()}.xlsx`,[['Renewals',[['Romana Fleet Department · Renewals'],['Filters: '+renewFilterTxt()],[],...rows]]]);t.disabled=false}
+ else if(t.dataset.rnpdf!==undefined){try{window.print()}catch(_){toast('Printing is not available here.')}}
  else if(t.dataset.misxlsx!==undefined){t.disabled=true;await saveXlsx(`romana-fleet-MIS-${MIS.from}-to-${MIS.to}.xlsx`,misSheets());t.disabled=false}
  else if(t.dataset.savetg!==undefined){t.disabled=true;await saveTargets();t.disabled=false}
  else if(t.dataset.saveodo!==undefined){t.disabled=true;await saveOdo();t.disabled=false}

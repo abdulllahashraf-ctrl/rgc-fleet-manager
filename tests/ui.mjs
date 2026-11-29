@@ -197,6 +197,9 @@ await test('renewals filter by registration / insurance and show both expiry col
   k = await kinds(); ok(k.every(x => /^Insurance/.test(x)), 'insurance filter: ' + k.join(','));
   await p.selectOption('#frt', 'regins'); await p.waitForTimeout(150);
   k = await kinds(); ok(k.every(x => /^(Registration|Insurance)/.test(x)), 'reg+ins filter');
+  ok(await p.evaluate(() => { const r = renewRows(); return r.length > 1 && r.slice(1).every(x => /^(Registration|Insurance)/.test(x[3])); }), 'Excel rows do not follow the filters');
+  ok((await p.textContent('.printonly')).includes('Registration and insurance'), 'print header missing filters');
+  if (XLSX_JS) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-rnxlsx]')]); ok((await d.suggestedFilename()).startsWith('romana-renewals-all-regins'), 'renewals Excel name'); }
   return p;
 });
 await test('Import Excel previews and applies under-repair changes', async () => {
