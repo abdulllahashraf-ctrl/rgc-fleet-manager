@@ -148,7 +148,7 @@ const SCH={
 const TBL={vehicles:'Vehicle',jobs:'Workshop job',fuel:'Fuel bill',fines:'Fine',documents:'Permit',expenses:'Expense',tyres:'Tyre fitment',tyre_events:'Tyre service',repairs:'Workshop entry',odometer:'Odometer',team:'Team',settings:'Settings',depot_targets:'Route target'};
 const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['ledger','Expense statement'],['mis','MIS report'],['team','Team'],['log','Change log']];
 const S={odometer:[],repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
-const Q={q:'',depot:'',status:'',company:'',win:'30'};
+const Q={q:'',depot:'',status:'',company:'',win:'30',rtype:''};
 let readOnly=false,view='dashboard';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -167,6 +167,9 @@ const renewals=()=>{const act=S.vehicles.filter(v=>v.status!=='Sold');const sold
  return [...act.flatMap(v=>Object.keys(KINDS).filter(k=>v[k]).map(k=>({v,k,kind:KINDS[k],date:v[k],d:days(v[k])}))),
   ...S.documents.filter(x=>x.expiry&&!sold.has((x.plate||'').toUpperCase())).map(x=>({v:vByPlate(x.plate)||{plate:x.plate,depot:'',id:''},doc:x,k:'doc',kind:x.doc_type+(x.doc_no?' · '+x.doc_no:''),date:x.expiry,d:days(x.expiry)}))].sort((a,b)=>a.d-b.d)};
 const svcDue=()=>S.vehicles.filter(v=>v.status!=='Sold'&&num(v.next_svc_km)>0&&num(v.odo)>=num(v.next_svc_km)-1000).map(v=>({v,left:num(v.next_svc_km)-num(v.odo)})).sort((a,b)=>a.left-b.left);
+const isReg=r=>r.k==='reg_exp'||(r.doc&&/^Registration/i.test(r.doc.doc_type||'')),isIns=r=>r.k==='ins_exp'||(r.doc&&/^Insurance/i.test(r.doc.doc_type||''));
+const RTYPE={reg:['Registration',isReg],ins:['Insurance',isIns],regins:['Registration and insurance',r=>isReg(r)||isIns(r)],permit:['Permits only',r=>!isReg(r)&&!isIns(r)]};
+const rtypeOk=r=>!Q.rtype||(RTYPE[Q.rtype]?RTYPE[Q.rtype][1](r):r.doc&&r.doc.doc_type===Q.rtype);
 const dueTxt=d=>d<0?`${-d} d overdue`:d===0?'Today':`in ${d} d`;
 const nextRen=v=>{const r=Object.keys(KINDS).filter(k=>v[k]).map(k=>({k,d:days(v[k])})).sort((a,b)=>a.d-b.d)[0];return r?{t:`${KINDS[r.k]} ${dueTxt(r.d)}`,hot:r.d<=30}:{t:''}};
 
@@ -288,12 +291,13 @@ function vList(coll,title,sub,extra){
  return `<h1>${title}</h1><p class="sub">${sub}</p>${toolbar(coll,extra)}${table(coll,rows)}`;
 }
 function vRenewals(){
- const w=Q.win,all=renewals().filter(r=>(!Q.depot||r.v.depot===Q.depot)&&(w==='all'||(w==='over'?r.d<0:r.d<=+w)));
+ const w=Q.win,all=renewals().filter(r=>(!Q.depot||r.v.depot===Q.depot)&&rtypeOk(r)&&(w==='all'||(w==='over'?r.d<0:r.d<=+w)));
  const sv=svcDue().filter(s=>!Q.depot||s.v.depot===Q.depot);
  return `<h1>Renewals and services due</h1><p class="sub">Registration, insurance and every permit on the Permits page, nearest expiry first.</p>
  <div class="bar"><select id="fwin" style="width:auto" aria-label="Window">${[['over','Overdue only'],['30','Next 30 days'],['60','Next 60 days'],['90','Next 90 days'],['all','All dates']].map(([v,l])=>`<option value="${v}" ${w===v?'selected':''}>${l}</option>`).join('')}</select>
- <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select></div>
- ${all.length?`<table class="stack"><thead><tr><th>Due</th><th>Plate</th><th>Renewal</th><th>Expiry date</th><th>Depot</th><th>Driver</th></tr></thead><tbody>${all.map(r=>`<tr data-open="${r.doc?'documents':'vehicles'}" data-id="${esc(r.doc?r.doc.id:r.v.id)}" tabindex="0"><td class="due ${r.d<=30?'hot':''}">${dueTxt(r.d)}</td><td class="b">${esc(r.v.plate)}</td><td>${r.kind}</td><td>${fd(r.date)}</td><td>${esc(r.v.depot)}</td><td>${esc(r.v.driver)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No renewals in this window.</div>`}
+ <select id="frt" aria-label="Renewal type" style="width:auto"><option value="">All renewal types</option>${Object.entries(RTYPE).map(([v,[l]])=>`<option value="${v}" ${Q.rtype===v?'selected':''}>${l}</option>`).join('')}${[...new Set(S.documents.map(x=>x.doc_type).filter(t=>t&&!/^(Registration|Insurance)/i.test(t)))].sort().map(t=>`<option ${Q.rtype===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
+ <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select><span class="sub" style="margin:0">${all.length} due</span></div>
+ ${all.length?`<div class="scroll"><table class="stack"><thead><tr><th>Due</th><th>Plate</th><th>Renewal</th><th>Expiry date</th><th>Registration expiry</th><th>Insurance expiry</th><th>Depot</th><th>Driver</th></tr></thead><tbody>${all.map(r=>{const v=r.v.id?r.v:(vByPlate(r.v.plate)||r.v),ex=d=>d?`<span class="${days(d)<=30?'due hot':''}">${fd(d)}</span>`:'';return `<tr data-open="${r.doc?'documents':'vehicles'}" data-id="${esc(r.doc?r.doc.id:r.v.id)}" tabindex="0"><td class="due ${r.d<=30?'hot':''}">${dueTxt(r.d)}</td><td class="b">${esc(r.v.plate)}</td><td>${esc(r.kind)}</td><td>${fd(r.date)}</td><td data-l="Registration expiry">${ex(v.reg_exp)}</td><td data-l="Insurance expiry">${ex(v.ins_exp)}</td><td>${esc(r.v.depot)}</td><td>${esc(r.v.driver)}</td></tr>`}).join('')}</tbody></table></div>`:`<div class="empty">No renewals match these filters.</div>`}
  <h2 style="margin-top:32px">Service due by odometer</h2><p class="sub" style="margin-bottom:12px">Vehicles within 1,000 km of their next service, or past it.</p>
  ${sv.length?`<table class="stack"><thead><tr><th>Plate</th><th>Depot</th><th class="n">Odometer</th><th class="n">Service at</th><th class="n">Remaining</th></tr></thead><tbody>${sv.map(s=>`<tr data-open="vehicles" data-id="${esc(s.v.id)}" tabindex="0"><td class="b">${esc(s.v.plate)}</td><td>${esc(s.v.depot)}</td><td class="n">${km(s.v.odo)}</td><td class="n">${km(s.v.next_svc_km)}</td><td class="n due ${s.left<=0?'hot':''}">${s.left<=0?`${km(-s.left)} over`:km(s.left)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">No services due by odometer.</div>`}`;
 }
@@ -820,6 +824,7 @@ function render(){
  const fco=$('fco');if(fco)fco.onchange=()=>{Q.company=fco.value;render()};
  const fst=$('fst');if(fst)fst.onchange=()=>{Q.status=fst.value;render()};
  const fw=$('fwin');if(fw)fw.onchange=()=>{Q.win=fw.value;render()};
+ const frt=$('frt');if(frt)frt.onchange=()=>{Q.rtype=frt.value;render()};
  const fm=$('fmon');if(fm)fm.onchange=()=>{if(fm.value){CM=fm.value;render()}};
  const sd=$('selday');if(sd)sd.onchange=()=>{SELDAY=+sd.value;render()};
  const lgp=$('lgplate');if(lgp)lgp.onchange=()=>{LG.plate=lgp.value.trim().toUpperCase();if(LG.plate&&!vByPlate(LG.plate)){toast('That plate is not in the fleet list.');LG.plate=''}render()};

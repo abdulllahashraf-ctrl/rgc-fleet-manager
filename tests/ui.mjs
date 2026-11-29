@@ -185,6 +185,20 @@ await test('workshop job: category lines, automatic PR/PO/invoice status, MIS by
   ok((await row('Labour')).includes('50') && (await row('Body Repair')).includes('300'), 'MIS missing category lines');
   return p;
 });
+await test('renewals filter by registration / insurance and show both expiry columns', async () => {
+  const p = await open(WEB); await go(p, 'renewals');
+  await p.selectOption('#fwin', 'all'); await p.waitForTimeout(150);
+  const kinds = async () => p.evaluate(() => [...document.querySelector('main table').tBodies[0].rows].map(tr => tr.cells[2].textContent));
+  const all = await kinds(); ok(all.length > 0, 'no renewals in seed');
+  ok(await p.evaluate(() => [...document.querySelectorAll('main thead th')].some(t => t.textContent === 'Registration expiry') && [...document.querySelectorAll('main thead th')].some(t => t.textContent === 'Insurance expiry')), 'expiry columns missing');
+  await p.selectOption('#frt', 'reg'); await p.waitForTimeout(150);
+  let k = await kinds(); ok(k.length && k.every(x => /^Registration/.test(x)), 'registration filter: ' + k.join(','));
+  await p.selectOption('#frt', 'ins'); await p.waitForTimeout(150);
+  k = await kinds(); ok(k.every(x => /^Insurance/.test(x)), 'insurance filter: ' + k.join(','));
+  await p.selectOption('#frt', 'regins'); await p.waitForTimeout(150);
+  k = await kinds(); ok(k.every(x => /^(Registration|Insurance)/.test(x)), 'reg+ins filter');
+  return p;
+});
 await test('Import Excel previews and applies under-repair changes', async () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['S.No.', 'Vehicle No.', 'Workshop', 'Depot', 'Coordinator', 'Complaint / Work Description', 'Date In', 'Days', 'Ideal Days', 'Ageing', 'Delivery Date', 'Remarks'],
