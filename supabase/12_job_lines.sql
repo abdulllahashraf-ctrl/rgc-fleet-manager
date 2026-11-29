@@ -1,6 +1,6 @@
 -- Workshop jobs: estimate no., invoice no./date and category cost lines.
--- A job's cost counts as an expense only once it is Closed, and it can only be
--- closed with an invoice number. Run once in the Supabase SQL editor.
+-- Status follows the paperwork: PR pending -> PO pending (PR created) -> PO open -> Closed (invoice entered).
+-- A job counts as expense from its job date. Run once in the Supabase SQL editor; safe to re-run.
 
 alter table public.jobs add column if not exists estimate_no  text;
 alter table public.jobs add column if not exists invoice_no   text;
@@ -8,11 +8,15 @@ alter table public.jobs add column if not exists invoice_date date;
 -- [{"cat":"Battery","desc":"Battery replaced","amount":450}, ...]
 alter table public.jobs add column if not exists lines jsonb;
 
--- Jobs closed before this rule keep working (NOT VALID skips existing rows);
--- every new or edited job must have an invoice number to be Closed.
-do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'jobs_closed_needs_invoice') then
-    alter table public.jobs add constraint jobs_closed_needs_invoice
-      check (status is distinct from 'Closed' or coalesce(btrim(invoice_no), '') <> '') not valid;
-  end if;
-end $$;
+alter table public.jobs drop constraint if exists jobs_closed_needs_invoice;
+
+update public.jobs set status = case
+  when coalesce(btrim(invoice_no), '') <> '' then 'Closed'
+  when coalesce(btrim(po), '') <> '' then 'PO open'
+  when coalesce(btrim(pr), '') <> '' then 'PO pending'
+  else 'PR pending' end
+where status is distinct from case
+  when coalesce(btrim(invoice_no), '') <> '' then 'Closed'
+  when coalesce(btrim(po), '') <> '' then 'PO open'
+  when coalesce(btrim(pr), '') <> '' then 'PO pending'
+  else 'PR pending' end;

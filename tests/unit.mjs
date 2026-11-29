@@ -10,7 +10,7 @@ const r = buildReport({
   vehicles: [{ plate: '1', depot: 'A', status: 'Active', reg_exp: day(-2), ins_exp: day(10), permit_exp: day(90) }, { plate: '2', status: 'Sold', reg_exp: day(-5) }],
   team: [{ email: 'a@t', receives_reminders: true }, { email: 'b@t', receives_reminders: false }],
   settings: { reminder_days: 30 },
-  jobs: [{ plate: '1', status: 'Awaiting approval', cost: 10, date: day(-1) }],
+  jobs: [{ plate: '1', status: 'PO pending', cost: 10, date: day(-1) }],
   documents: [{ plate: '1', doc_type: 'RTA permit', expiry: day(3) }, { plate: '2', doc_type: 'ITC permit', expiry: day(1) }],
   repairs: [{ plate: '1', in_at: new Date().toISOString(), out_at: null, promised_date: day(-1) }]
 });

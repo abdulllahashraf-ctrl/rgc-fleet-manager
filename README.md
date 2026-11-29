@@ -30,7 +30,7 @@ The phone version is at `…/rgc-fleet-manager/m/` (also linked as **Mobile app*
 8. New query again, paste all of `supabase/09_targets_fuelcost.sql`, tap **Run** (ASM route targets and monthly fuel cost). Then run the private import file `10_targets_october_import.sql` if you have it.
 
 9. New query again, paste all of `supabase/11_roles_changelog.sql`, tap **Run** (admin / coordinator roles and the change log). The first person on the Team list becomes admin.
-10. New query again, paste all of `supabase/12_job_lines.sql`, tap **Run** (workshop job estimate no., invoice no. and category cost lines; a job can only be closed with an invoice number).
+10. New query again, paste all of `supabase/12_job_lines.sql`, tap **Run** (workshop job estimate no., invoice no. and category cost lines; status follows PR, PO and invoice).
 
 All files are safe to run again; nothing is duplicated.
 

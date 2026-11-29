@@ -19,7 +19,7 @@ export function seed() {
     settings: [{ id: 1, reminder_days: 30 }],
     depot_targets: depots.map(d => ({ depot_group: d, asm: 'ASM ' + d, ideal_routes: 5 })),
     repairs: [{ id: 'r1', plate: '10005', in_at: new Date(now.getTime() - 9 * 864e5).toISOString(), out_at: null, workshop: 'Test Garage', complaint: 'Brakes', promised_date: addDays(-1), original_eta: addDays(-4), eta_history: [{ eta: addDays(-4), at: null }, { eta: addDays(-1), at: null }], remarks: 'Parts pending' }],
-    jobs: [{ id: 'j1', plate: '10001', date: MON + '-02', kind: 'Repair', vendor: 'Test Garage', cost: 500, status: 'Awaiting approval', pr: 'PR-1' }],
+    jobs: [{ id: 'j1', plate: '10001', date: MON + '-02', kind: 'Repair', vendor: 'Test Garage', cost: 500, status: 'PO pending', pr: 'PR-1' }],
     fuel: [{ id: 'f1', plate: '10001', date: MON + '-03', litres: 100, amount: 300, mode: 'Fuel card' }],
     expenses: [{ id: 'e1', plate: '10002', date: MON + '-04', payment_type: 'Petty cash', category: 'Recovery', amount: 250, ref: 'B-77' }, { id: 'e2', plate: '10003', date: prevMon + '-10', payment_type: 'Company card', category: 'Permit', sub_category: 'RTA permit', amount: 1200, spread_months: 12 }],
     fines: [{ id: 'x1', plate: '10001', date: MON + '-05', amount: 400, status: 'Unpaid', ticket: 'T-1' }],

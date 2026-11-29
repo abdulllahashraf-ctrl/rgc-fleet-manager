@@ -154,29 +154,34 @@ await test('monthly cost spreads a 12-month permit', async () => {
   return p;
 });
 
-await test('workshop job: category lines, invoice needed to close, only closed jobs in MIS', async () => {
+await test('workshop job: category lines, automatic PR/PO/invoice status, MIS by category', async () => {
   const p = await open(WEB); await go(p, 'jobs');
   ok(await p.evaluate(() => [...document.querySelectorAll('#nav .grp a')].find(a => a.getAttribute('aria-current'))?.textContent.startsWith('Costs')), 'Workshop jobs is not under Costs');
   const line = async (i, cat, desc, amt) => { const r = p.locator('#f_lines .jlr').nth(i); await r.locator('[data-jl=cat]').selectOption(cat); await r.locator('[data-jl=desc]').fill(desc); await r.locator('[data-jl=amount]').fill(amt); };
-  await p.click('[data-add=jobs]'); await p.fill('#f_plate', '10001'); await p.fill('#f_date', `${MON}-05`); await p.fill('#f_estimate_no', 'EST-1'); await p.fill('#f_pr', 'PR-9'); await p.fill('#f_po', 'PO-9');
+  await p.click('[data-add=jobs]'); await p.fill('#f_plate', '10001'); await p.fill('#f_date', `${MON}-05`); await p.fill('#f_estimate_no', 'EST-1'); await p.fill('#f_pr', 'PR-9');
+  ok((await p.inputValue('#f_status')).includes('PO pending'), 'status not PR created / PO pending');
   await line(0, 'Battery', 'Battery replaced', '400');
   await p.click('[data-addline]'); await line(1, 'Labour', 'Battery fitting', '50');
   await p.click('[data-addline]'); await line(2, 'Body Repair', 'Shutter repair', '300');
   ok((await p.textContent('#jltot')).includes('750'), 'line total not shown');
-  await p.selectOption('#f_status', 'Closed'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
-  ok((await p.textContent('#tmsg')).includes('invoice number'), 'closed without an invoice number');
-  ok(!(await p.evaluate(() => window.__DB.jobs.some(j => j.pr === 'PR-9'))), 'saved without invoice');
-  await p.fill('#f_invoice_no', 'INV-1'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
-  const j = await p.evaluate(() => window.__DB.jobs.find(j => j.pr === 'PR-9'));
-  ok(j && j.cost === 750 && j.lines.length === 3 && j.invoice_date && j.estimate_no === 'EST-1', 'job not saved with lines, cost and invoice date');
-  // same PR / PO on another vehicle is normal, no duplicate warning; still open, so not an expense
-  await p.click('[data-add=jobs]'); await p.fill('#f_plate', '10002'); await p.fill('#f_date', `${MON}-05`); await p.fill('#f_pr', 'PR-9'); await p.fill('#f_po', 'PO-9');
-  await line(0, 'Battery', 'Battery replaced', '100'); await p.selectOption('#f_status', 'Approved');
   await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
+  let j = await p.evaluate(() => window.__DB.jobs.find(j => j.pr === 'PR-9'));
+  ok(j && j.cost === 750 && j.lines.length === 3 && j.status === 'PO pending' && j.estimate_no === 'EST-1', 'job not saved with lines, cost and status');
+  // same PR on another vehicle is normal, no duplicate warning
+  await p.click('[data-add=jobs]'); await p.fill('#f_plate', '10002'); await p.fill('#f_date', `${MON}-05`); await p.fill('#f_pr', 'PR-9');
+  await line(0, 'Battery', 'Battery replaced', '100'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => window.__DB.jobs.filter(j => j.pr === 'PR-9').length === 2), 'second job on the same PR was blocked');
+  // add PO, then invoice later
+  await p.evaluate(id => openForm('jobs', window.__DB.jobs.find(x => x.id === id)), j.id); await p.fill('#f_po', 'PO-9');
+  ok((await p.inputValue('#f_status')).includes('PO open'), 'status not PO open');
+  await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
+  await p.evaluate(id => openForm('jobs', window.__DB.jobs.find(x => x.id === id)), j.id); await p.fill('#f_invoice_no', 'INV-1'); await p.dispatchEvent('#f_invoice_no', 'change');
+  await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
+  j = await p.evaluate(id => window.__DB.jobs.find(x => x.id === id), j.id);
+  ok(j.status === 'Closed' && j.invoice_date, 'invoice did not close the job');
   await go(p, 'mis'); await p.waitForTimeout(300);
   const row = async k => p.evaluate(k => [...document.querySelectorAll('main table tr')].find(tr => tr.cells[0] && tr.cells[0].textContent === k)?.textContent || '', k);
-  ok((await row('Battery')).includes('400') && !(await row('Battery')).includes('500'), 'MIS Battery should be 400 (closed job only)');
+  ok((await row('Battery')).includes('500'), 'MIS Battery should be 500 (both jobs)');
   ok((await row('Labour')).includes('50') && (await row('Body Repair')).includes('300'), 'MIS missing category lines');
   return p;
 });

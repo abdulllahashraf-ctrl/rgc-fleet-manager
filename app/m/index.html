@@ -152,7 +152,7 @@ function alloc(r,m){const a=num(r.amount),n=num(r.spread_months);if(!r.date||!a)
  return a*Math.max(0,Math.min(en,me)-Math.max(st,ms))/(en-st)}
 function costOf(plate,m){
  const P=String(plate).toUpperCase(),is=x=>String(x.plate).toUpperCase()===P,o={work:0,tyres:0,fuel:0,exp:0,reg:0,fines:0};
- for(const r of S.jobs)if(is(r)&&r.status==='Closed'&&inMon({date:r.invoice_date||r.date},m))o.work+=num(r.cost);
+ for(const r of S.jobs)if(is(r)&&inMon(r,m))o.work+=num(r.cost);
  for(const r of [...S.tyres,...S.tyre_events])if(is(r)&&inMon(r,m))o.tyres+=num(r.cost);
  let billed=false;for(const r of S.fuel)if(is(r)&&inMon(r,m)){o.fuel+=num(r.amount);billed=true}
  for(const r of S.expenses)if(is(r)){const a=alloc(r,m);if(!a)continue;if(r.category==='Fuel'){o.fuel+=a;billed=true}else if(CATS_TYRE.has(r.category))o.tyres+=a;else if(CATS_REG.has(r.category))o.reg+=a;else if(r.category==='Traffic Fine')o.fines+=a;else o.exp+=a}
@@ -188,7 +188,7 @@ function alerts(){
  const ren=renewals(),over=ren.filter(r=>r.d<0),soon=ren.filter(r=>r.d>=0&&r.d<=30);
  const open=S.repairs.filter(r=>!r.out_at),late=open.filter(r=>r.promised_date&&r.promised_date<today()),tbc=open.filter(r=>!r.promised_date);
  const svc=fleet().filter(v=>num(v.next_svc_km)>0&&num(v.odo)>=num(v.next_svc_km)-1000);
- const appr=S.jobs.filter(j=>j.status==='Awaiting approval'),unp=S.fines.filter(f=>f.status==='Unpaid');
+ const appr=S.jobs.filter(j=>j.status==='PO pending'||j.status==='Awaiting approval'),unp=S.fines.filter(f=>f.status==='Unpaid');
  return {over,soon,late,tbc,svc,appr,unp,count:over.length+late.length};
 }
 function vHome(){
@@ -240,7 +240,7 @@ function vAlerts(){
  const ren=r=>`<button class="item" data-veh="${esc(r.v.id||'')}"><span class="m"><span class="t">${esc(plateTxt(r.v))}</span><span class="s" style="display:block">${esc(r.kind)} · ${esc(grp(r.v))}</span></span><span class="r ${r.d<0?'hot':''}">${esc(fds(r.date))}<br>${dueTxt(r.d)}</span></button>`;
  const body=sec('Renewals overdue',a.over,ren)+sec('Workshop deliveries late',a.late,repItem)+sec('Renewals due in 30 days',a.soon,ren)+sec('Promised date not confirmed',a.tbc,repItem)
   +sec('Service due by odometer',a.svc,v=>`<button class="item" data-veh="${esc(v.id)}"><span class="m"><span class="t">${esc(plateTxt(v))}</span><span class="s" style="display:block">${esc(grp(v))}</span></span><span class="r">${(num(v.next_svc_km)-num(v.odo)).toLocaleString('en-AE')} km left</span></button>`)
-  +sec('Jobs awaiting approval',a.appr,j=>{const v=vBy(j.plate);return `<button class="item" data-veh="${esc(v?v.id:'')}"><span class="m"><span class="t">${esc(j.plate)}</span><span class="s" style="display:block">${esc(j.kind||'Job')} · ${esc(j.vendor||'')} ${j.pr?'· '+esc(j.pr):''}</span></span><span class="r">${esc(aed(j.cost))}</span></button>`})
+  +sec('Jobs waiting for PO',a.appr,j=>{const v=vBy(j.plate);return `<button class="item" data-veh="${esc(v?v.id:'')}"><span class="m"><span class="t">${esc(j.plate)}</span><span class="s" style="display:block">${esc(j.kind||'Job')} · ${esc(j.vendor||'')} ${j.pr?'· '+esc(j.pr):''}</span></span><span class="r">${esc(aed(j.cost))}</span></button>`})
   +sec('Unpaid fines',a.unp,f=>{const v=vBy(f.plate);return `<button class="item" data-veh="${esc(v?v.id:'')}"><span class="m"><span class="t">${esc(f.plate)}</span><span class="s" style="display:block">${esc(f.offence||f.authority||'')} · ${esc(f.driver||'')}</span></span><span class="r">${esc(aed(f.amount))}<br><span class="lbl">${esc(fds(f.date))}</span></span></button>`});
  return `<h1>Alerts</h1><p class="sub">Everything that needs action, most urgent first.</p>${body||'<div class="empty" style="margin-top:16px">Nothing needs action.</div>'}`;
 }
