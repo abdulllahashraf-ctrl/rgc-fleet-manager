@@ -40,4 +40,16 @@ do $$ begin
   assert exists (select 1 from change_log where table_name = 'vehicles' and user_email = 'coord@test.local' and action = 'update' and changes ? 'driver'), 'coordinator edit not logged';
   assert exists (select 1 from change_log where table_name = 'jobs' and user_email = 'first@test.local' and action = 'delete'), 'admin delete not logged';
 end $$;
+
+-- workshop jobs: closing needs an invoice number
+reset role;
+do $$ begin
+  begin
+    insert into jobs (plate, date, cost, status) values ('30009', current_date, 50, 'Closed');
+    raise exception 'closed job without invoice was accepted';
+  exception when check_violation then null;
+  end;
+end $$;
+insert into jobs (plate, date, cost, status, invoice_no, lines) values ('30009', current_date, 50, 'Closed', 'INV-9', '[{"cat":"Battery","amount":50}]');
+
 select 'All database rule tests passed.' as result;
