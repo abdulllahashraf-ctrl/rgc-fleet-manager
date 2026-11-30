@@ -6,6 +6,17 @@ const addDays = n => { const d = new Date(now); d.setDate(d.getDate() + n); retu
 const MON = ymd(now).slice(0, 7);
 const prevMon = (() => { const d = new Date(now.getFullYear(), now.getMonth() - 1, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; })();
 const depots = ['North', 'South', 'East'];
+import { readFileSync } from 'node:fs';
+const APP = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+const grab = n => APP.match(new RegExp('const ' + n + '=([\\s\\S]*?);\\n'))[1];
+const PERMIT_TYPES = eval(grab('PERMIT_TYPES')), CATS = eval('(' + grab('CATS') + ')');
+function masters() {
+  const m = []; let i = 0; const add = (kind, name, parent = null) => m.push({ id: 'm' + (++i), kind, name, parent, sort: i, active: true });
+  depots.forEach(d => add('depot', d)); PERMIT_TYPES.forEach(t => add('permit_type', t));
+  for (const [c, subs] of Object.entries(CATS)) { add('expense_cat', c); if (c !== 'Permit') subs.forEach(x => add('expense_cat', x, c)); }
+  ['Shutter Repair', 'Passing Repair', 'Labour'].forEach(c => add('expense_cat', c)); ['Garage X', 'Royal Smart'].forEach(w => add('workshop', w));
+  return m;
+}
 export function seed() {
   const vehicles = [];
   for (let i = 0; i < 24; i++) {
@@ -26,6 +37,7 @@ export function seed() {
     documents: [{ id: 'd1', plate: '10006', doc_type: 'RTA permit', expiry: addDays(5) }],
     tyres: [], tyre_events: [],
     odometer: [{ id: 'o1', plate: '10001', month: prevMon, start_km: 90000, end_km: 95000, litres: 1200, fuel_cost: 3600 }],
+    master_items: masters(),
     routes: [['R1', 'North', 1], ['R2', 'North', 1], ['R3', 'South', 1], ['R4', 'South', 1], ['R5', 'East', 2], ['R6', 'East', 1]].map(([n, d, m], i) => ({ id: 'rt' + i, route_no: n, depot: d, name: 'Area ' + n, asm: 'ASM ' + d, max_vehicles: m, active: true, sort: i + 1, default_plate: n === 'R6' ? '10006' : null })),
     route_days: [{ id: 'rd1', date: addDays(-1), route_no: 'R1', plate: '10001' }, { id: 'rd2', date: addDays(-1), route_no: 'R2', plate: '10004' }, { id: 'rd3', date: addDays(-1), route_no: 'R3', plate: '10002' }],
     handovers: [{ id: 'h1', date: addDays(-2), plate: '10002', depot: 'South', to_name: 'Driver S', damages: [], photos: [] }],

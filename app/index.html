@@ -100,7 +100,8 @@ dialog::backdrop{background:#0008}
 <script>
 {
 const DEPOTS=['DIP','DIP Plant','Al Mulla','Abu Dhabi','Sharjah','Ajman','Logistics','Manama','HO','Al Ain','Ruwais','Kovilakam','Fujairah'];
-const PERMIT_TYPES=['Registration (Mulkiya)','Insurance','RTA permit','ITC permit','Dubai Municipality permit','Food / water transport permit','Civil Defence','Port / airport pass','Advertisement permit','Salik tag','Darb tag','Other'];
+const PERMIT_TYPES=['Registration (Mulkiya)','Insurance','RTA permit','ITC permit','Dubai Municipality permit','Food / water transport permit','Civil Defence','Port / airport pass','Advertisement permit','Salik tag','Darb tag'];
+const WORKSHOPS=[];
 const CATS={'Mechanical':['Engine','Exhaust','Belt','All Pulleys','Fuel Pump'],
  'Electrical':['Bulb','Horn','Alternator','Sensors','Starter Motor','Ignition System'],
  'Cooling System':['Radiator','Reserve Tank','Fan','Coolant'],
@@ -137,22 +138,22 @@ const REG_CATS=new Set(['Permit','Vehicle Renewal','Vehicle Passing','Vehicle Tr
 const TYRE_CATS=new Set(['Tire Purchase','Tire Puncture','Tire Services']);
 const PAYTYPES=['Petty cash','Company card'];
 const SCH={
- routes:{one:'route',f:[['route_no','Route no.',null,1],['depot','Depot','depotsel'],['default_plate','Regular vehicle','plate'],['max_vehicles','Vehicles on this route','num'],['sort','Order in the list','num']]},
+ routes:{one:'route',f:[['route_no','Route no.',null,1],['depot','Depot',DEPOTS],['default_plate','Regular vehicle','plate'],['max_vehicles','Vehicles on this route','num'],['sort','Order in the list','num']]},
  handovers:{one:'vehicle handover',f:[['plate','Vehicle no.','hplate',1],['date','Date','date',1],['depot','Depot (from the vehicle)','ro'],['odo','Odometer, km','num'],['route_no','Route','route'],['fuel_level','Fuel level',['Full','3/4','1/2','1/4','Reserve']],['from_name','Handed over by (name)'],['from_sap','Handed over by, SAP code'],['to_name','Taken over by (name)',null,1],['to_sap','Taken over by, SAP code'],['condition','Overall condition',['Good','Fair','Damaged']],['remarks','Condition remarks','area'],['damages','Damage on the vehicle','damages'],['photos','Photos','photos']]},
  odometer:{one:'odometer reading',f:[['plate','Plate no.','plate',1],['month','Month',null,1],['start_km','Start of month, km','num'],['end_km','End of month, km','num'],['litres','Fuel litres (if no fuel bills)','num'],['fuel_cost','Fuel cost, AED (if no fuel bills)','num'],['notes','Notes']]},
  repairs:{one:'workshop entry',f:[['plate','Plate no.','plate',1],['in_at','Date and time in','datetime',1],['workshop','Workshop','ws'],['complaint','Complaint / work description','area'],['promised_date','Promised delivery date (leave blank if TBC)','date'],['ideal_days','Ideal days (company standard)','num'],['remarks','Status remarks (e.g. Parts pending, Pending approval)'],['odo','Odometer, km','num']]},
- vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold']],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
- jobs:{one:'workshop job',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['vendor','Vendor / garage'],['odo','Odometer, km','num'],['estimate_no','Estimate no.'],['pr','PR no.'],['po','PO no.'],['lines','Work and cost by category','lines'],['invoice_no','Invoice no. (add later)'],['invoice_date','Invoice date','date'],['status','Status (automatic)','jstatus'],['description','Notes','area']]},
+ vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator (from the depot)','ro'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold']],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
+ jobs:{one:'workshop job',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['vendor','Workshop / vendor','ws'],['odo','Odometer, km','num'],['estimate_no','Estimate no.'],['pr','PR no.'],['po','PO no.'],['lines','Work and cost by category','lines'],['invoice_no','Invoice no. (add later)'],['invoice_date','Invoice date','date'],['status','Status (automatic)','jstatus'],['description','Notes','area']]},
  fuel:{one:'fuel entry',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['litres','Litres','num'],['amount','Amount, AED','num',1],['odo','Odometer, km','num'],['mode','Paid by',['Fuel card','Petty cash']],['station','Station'],['ref','Bill / ref no.']]},
  documents:{one:'permit / document',f:[['plate','Plate no.','plate',1],['doc_type','Type',PERMIT_TYPES],['doc_no','Document / permit no.'],['authority','Issued by'],['issue_date','Issue date','date'],['expiry','Expiry date','date',1],['cost','Usual renewal cost, AED (reference)','num'],['notes','Notes','area']]},
- expenses:{one:'expense',f:[['plate','Plate no.','plate',1],['date','Bill date','date',1],['payment_type','Paid through',PAYTYPES,1],['category','Category',Object.keys(CATS),1],['sub_category','Sub category','sub'],['amount','Amount incl. VAT, AED','num',1],['spread_months','Cost covers (months)',['1','3','6','12','24']],['description','Description'],['vendor','Vendor / shop'],['ref','Bill / invoice no.'],['voucher_no','Petty cash voucher no.'],['odo','Odometer, km','num'],['paid_by','Spent by (staff name)']]},
+ expenses:{one:'expense',f:[['plate','Plate no.','plate',1],['date','Bill date','date',1],['payment_type','Paid through',PAYTYPES,1],['category','Category','cat',1],['sub_category','Sub category','sub'],['amount','Amount incl. VAT, AED','num',1],['spread_months','Cost covers (months)',['1','3','6','12','24']],['description','Description'],['vendor','Vendor / shop'],['ref','Bill / invoice no.'],['voucher_no','Petty cash voucher no.'],['odo','Odometer, km','num'],['paid_by','Spent by (staff name)']]},
  tyres:{one:'tyre fitment',f:[['plate','Plate no.','plate',1],['date','Date fitted','date',1],['position','Position',['Front left','Front right','Rear left outer','Rear left inner','Rear right outer','Rear right inner','2nd axle left outer','2nd axle left inner','2nd axle right outer','2nd axle right inner','Spare','Other']],['serial_no','Tyre serial no.'],['brand','Brand'],['size','Size'],['fitted_km','Odometer at fitting, km','num'],['prev_change_date','Previous change date','date'],['prev_change_km','Previous change odometer, km','num'],['cost','Cost, AED (leave blank if entered in Expenses)','num'],['vendor','Vendor'],['notes','Notes','area']]},
  tyre_events:{one:'tyre service',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['event','Service',['Puncture repair','Wheel balancing','Wheel alignment','Tyre rotation','Pressure check','Tyre removed','Other']],['km','Odometer, km','num'],['position','Position',['Front left','Front right','Rear left outer','Rear left inner','Rear right outer','Rear right inner','2nd axle left outer','2nd axle left inner','2nd axle right outer','2nd axle right inner','Spare','All tyres','Other']],['serial_no','Tyre serial no.'],['vendor','Vendor'],['cost','Cost, AED (leave blank if entered in Expenses)','num'],['notes','Notes','area']]},
  fines:{one:'fine',f:[['plate','Plate no.','plate',1],['date','Offence date','date',1],['authority','Authority',['Dubai Police','RTA','Sharjah Police','Ajman Police','Abu Dhabi Police','Other']],['tc','T.C. no.'],['ticket','Ticket no.'],['offence','Offence'],['driver','Driver'],['amount','Amount, AED','num',1],['points','Black points','num'],['status','Status',['Unpaid','Paid','Recovered from driver','Disputed']]]}
 };
 const TBL={routes:'Route',route_days:'Route day',handovers:'Handover',vehicles:'Vehicle',jobs:'Workshop job',fuel:'Fuel bill',fines:'Fine',documents:'Permit',expenses:'Expense',tyres:'Tyre fitment',tyre_events:'Tyre service',repairs:'Workshop entry',odometer:'Odometer',team:'Team',settings:'Settings',depot_targets:'Route target'};
-const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['routes','Route availability'],['handovers','Vehicle handover'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['ledger','Expense statement'],['mis','MIS report'],['team','Team'],['log','Change log']];
-const S={routes:[],route_days:[],handovers:[],odometer:[],repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
+const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['routes','Route availability'],['m_vehicles','Vehicles'],['m_routes','Routes'],['m_depots','Depots'],['m_permits','Permit types'],['m_cats','Expense categories'],['m_workshops','Workshops'],['handovers','Vehicle handover'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['ledger','Expense statement'],['mis','MIS report'],['team','Team'],['log','Change log']];
+const S={master_items:[],routes:[],route_days:[],handovers:[],odometer:[],repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
 const Q={q:'',depot:'',status:'',company:'',win:'30',rtype:''};
 let readOnly=false,view='dashboard';
 const $=id=>document.getElementById(id);
@@ -199,7 +200,8 @@ const sb=window.supabase&&CFG.supabaseUrl?window.supabase.createClient(CFG.supab
 let TEAM=[],SET={reminder_days:30},ME='',TARGETS=[],ADMIN=false;
 const EXTRA={repairs:['out_at','original_eta','eta_history','source'],jobs:['cost','kind']};
 /* workshop jobs: cost lines by category; counted as expense from the job date. Status follows PR -> PO -> invoice */
-const JOB_CATS=[...Object.keys(CATS).filter(c=>!['Fuel','Parking Expense','Rental Expense','Entry pass','Typing Charges','Traffic Fine','Vehicle Renewal','Vehicle Passing','Vehicle Transfer','Vehicle Cancellation','Permit'].includes(c)),'Shutter Repair','Passing Repair','Labour','Other'].filter((c,i,a)=>a.indexOf(c)===i);
+const JOB_EXCL=['Fuel','Parking Expense','Rental Expense','Entry pass','Typing Charges','Traffic Fine','Vehicle Renewal','Vehicle Passing','Vehicle Transfer','Vehicle Cancellation','Permit'];
+const JOB_CATS=[...Object.keys(CATS).filter(c=>!JOB_EXCL.includes(c)),'Shutter Repair','Passing Repair','Labour'].filter((c,i,a)=>a.indexOf(c)===i);
 const KIND_CAT={Bodywork:'Body Repair',Tyres:'Tire Services',Service:'Periodic Maintenance'};
 const has=x=>String(x??'').trim()!=='';
 const jobStatus=j=>has(j.invoice_no)?'Closed':has(j.po)?'PO open':has(j.pr)?'PO pending':'PR pending';
@@ -231,6 +233,7 @@ async function loadAll(){
  for(const k in S){let all=[],from=0,bad=false;for(;;){let qq=sb.from(k).select('*');if(k==='route_days')qq=qq.gte('date',RD_FROM);const {data,error}=await qq.range(from,from+999);if(error){if(['vehicles','jobs','fuel','fines'].includes(k))throw error;bad=true;break}all=all.concat(data);if(data.length<1000)break;from+=1000}S[k]=all;if(bad)missing.push(k)}
  const t=await sb.from('team').select('*').order('added_at');TEAM=t.data||[];
  {const me=TEAM.find(x=>String(x.email).toLowerCase()===ME);ADMIN=!!me&&(me.role==='admin'||me.role===undefined)}
+ applyMasters();scopeToDepots();
  const tg=await sb.from('depot_targets').select('*');TARGETS=tg.error?[]:(tg.data||[]);
  const st=await sb.from('settings').select('*').eq('id',1).maybeSingle();if(st.data)SET=st.data;
  $('sync').textContent=(ADMIN?'Admin · ':'Coordinator · ')+'';$('sync').textContent=missing.length?'Setup needed: run the latest SQL files in Supabase ('+missing.join(', ')+')':'Live · '+ME+(ADMIN?' (admin)':'');render();
@@ -242,7 +245,9 @@ function subscribe(){
  for(const k of [...Object.keys(S),'team'])live.on('postgres_changes',{event:'*',schema:'public',table:k},p=>{
   if(k==='team'){sb.from('team').select('*').order('added_at').then(r=>{TEAM=r.data||TEAM;if(!$('dlg').open)render()});return}
   if(p.eventType==='DELETE')S[k]=S[k].filter(x=>x.id!==p.old.id);
-  else{const a=S[k],i=a.findIndex(x=>x.id===p.new.id);i<0?a.push(p.new):a.splice(i,1,p.new)}
+  else if(inScope(k,p.new)){const a=S[k],i=a.findIndex(x=>x.id===p.new.id);i<0?a.push(p.new):a.splice(i,1,p.new)}
+  else S[k]=S[k].filter(x=>x.id!==p.new.id);
+  if(k==='master_items')applyMasters();
   if(!$('dlg').open&&!(document.activeElement&&(document.activeElement.classList.contains('odo')||document.activeElement.classList.contains('rdp'))))render();
  });
  live.subscribe();
@@ -252,15 +257,15 @@ function subscribe(){
 let tt;function toast(m,undo){$('tmsg').textContent=m;$('tbtn').style.display=undo?'':'none';$('tbtn').onclick=()=>{undo&&undo();$('toast').style.display='none'};$('toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>$('toast').style.display='none',undo?7000:4000)}
 
 /* ---------- nav ---------- */
-const GROUPS=[['Operations',['dashboard','vehicles','repairs','availability','routes','handovers','renewals','documents','tyres','mileage']],['Costs',['jobs','fuel','expenses','fines','costs']],['Reports',['ledger','mis']],['Setup',['team','log']]];
+const GROUPS=[['Operations',['dashboard','vehicles','repairs','availability','routes','handovers','renewals','documents','tyres','mileage']],['Costs',['jobs','fuel','expenses','fines','costs']],['Reports',['ledger','mis']],['Masters',['m_vehicles','m_routes','m_depots','team','m_permits','m_cats','m_workshops']],['Setup',['log']]];
 function nav(){
  const over=renewals().filter(r=>r.d<0).length;
  const open=S.jobs.filter(j=>j.status!=='Closed').length;
  const unpaid=S.fines.filter(f=>f.status==='Unpaid').length;
  const ct={renewals:over,jobs:open,fines:unpaid,repairs:S.repairs.filter(x=>!x.out_at).length};
- const lab=Object.fromEntries(VIEWS);const g=GROUPS.find(x=>x[1].includes(view))||GROUPS[0];
+ const lab={...Object.fromEntries(VIEWS),team:'Coordinators and team'};const GR=GROUPS.filter(x=>x[0]!=='Masters'||ADMIN);const g=GR.find(x=>x[1].includes(view))||GR[0];
  const badge=n=>n?`<span class="ct">${n}</span>`:'';
- $('nav').innerHTML=`<div class="grp" role="tablist">${GROUPS.map(([n,ks])=>`<a href="#${ks[0]}" ${g[0]===n?'aria-current="true"':''}>${n}${badge(ks.reduce((s,k)=>s+(k==='jobs'?0:ct[k]||0),0))}</a>`).join('')}</div>
+ $('nav').innerHTML=`<div class="grp" role="tablist">${GR.map(([n,ks])=>`<a href="#${ks[0]}" ${g[0]===n?'aria-current="true"':''}>${n}${badge(ks.reduce((s,k)=>s+(k==='jobs'?0:ct[k]||0),0))}</a>`).join('')}</div>
  <div class="sub2">${g[1].map(k=>`<a href="#${k}" ${view===k?'aria-current="page"':''}>${lab[k]}${badge(ct[k])}</a>`).join('')}</div>`;
 }
 
@@ -279,7 +284,7 @@ function toolbar(coll,extra=''){
  <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select>
  ${coll==='vehicles'?`<select id="fco" aria-label="Company" style="width:auto"><option value="">All companies</option>${[...new Set(S.vehicles.map(v=>v.company).filter(Boolean))].sort().map(c=>`<option ${Q.company===c?'selected':''}>${esc(c)}</option>`).join('')}</select>`:''}
  ${st?`<select id="fst" aria-label="Status" style="width:auto"><option value="">All statuses</option>${(Array.isArray(st[2])?st[2].map(x=>[x,x]):Object.entries(JST)).map(([s,l])=>`<option value="${esc(s)}" ${Q.status===s?'selected':''}>${esc(l)}</option>`).join('')}</select>`:''}
- ${extra}<button type="button" data-exp="${coll}">Export CSV</button>${readOnly?'':`<button type="button" class="pri" data-add="${coll}">Add ${SCH[coll].one}</button>`}</div>`;
+ ${extra}<button type="button" data-exp="${coll}">Export CSV</button>${readOnly||(coll==='vehicles'&&view!=='m_vehicles')?'':`<button type="button" class="pri" data-add="${coll}">Add ${SCH[coll].one}</button>`}</div>`;
 }
 
 /* ---------- table ---------- */
@@ -774,7 +779,7 @@ function vTyres(){
  <h2 style="margin-top:32px">Punctures, balancing and alignment</h2>${table('tyre_events',f('tyre_events'))}`;
 }
 function vDash(){
- if(!S.vehicles.length)return `<h1>Fleet overview</h1><p class="sub">Start by adding vehicles one by one or importing your vehicle list as a CSV.</p><div class="empty" style="margin-top:24px">No vehicles yet.<br><br>${readOnly?'':`<button type="button" class="pri" data-add="vehicles">Add vehicle</button> <button type="button" data-imp>Import CSV</button>`}</div>`;
+ if(!S.vehicles.length)return `<h1>Fleet overview</h1><p class="sub">${ADMIN?'Add vehicles in Masters → Vehicles, one by one or by importing your vehicle list as a CSV.':'No vehicles in your depots yet. Ask an admin to assign vehicles to your depots.'}</p><div class="empty" style="margin-top:24px">No vehicles yet.${ADMIN?'<br><br><a class="btn pri" href="#m_vehicles">Open Masters → Vehicles</a>':''}</div>`;
  const ren=renewals(),over=ren.filter(r=>r.d<0).length,d30=ren.filter(r=>r.d>=0&&r.d<=30).length;
  const act=S.vehicles.filter(v=>v.status!=='Sold');
  const ws=act.filter(v=>v.status==='In workshop'||v.status==='Off-road'||openRepair(v.plate)).length;
@@ -819,9 +824,10 @@ function drawScale(){
 const scaleRO=new ResizeObserver(drawScale);
 
 function render(){
- nav();const m=$('main');
- m.innerHTML=view==='dashboard'?vDash():view==='renewals'?vRenewals():view==='team'?vTeam():
-  view==='vehicles'?vList('vehicles','Vehicles','Every vehicle with depot, driver, status and document expiries. Select a row to edit it and see its history.',readOnly?'':`<button type="button" data-imp>Import CSV</button>`):
+ nav();const m=$('main');if(MASTER_VIEWS.includes(view)&&mastersOpen())MUNLOCK=Date.now();
+ m.innerHTML=MASTER_VIEWS.includes(view)&&!mastersOpen()?vLock():view==='team'?mHead('Coordinators and team','Who can open the fleet data, their role, and the depots each coordinator looks after. A coordinator sees only the vehicles of their depots; no depots ticked means all.')+vTeam().replace(/^<h1>[^<]*<\/h1>/,''):view==='m_vehicles'?vMasterVehicles():view==='m_routes'?vMasterRoutes():view==='m_cats'?vMasterCats():MKIND[view]?vMasterList(view):
+  view==='dashboard'?vDash():view==='renewals'?vRenewals():
+  view==='vehicles'?vList('vehicles','Vehicles','Every vehicle with depot, driver, status and document expiries. Select a row to see its details and history.'+(ADMIN?' Vehicles are added and edited in Masters → Vehicles.':''),''):
   view==='costs'?vCosts():view==='log'?vLog():view==='ledger'?vLedger():view==='mis'?vMis():view==='tyres'?vTyres():view==='repairs'?vRepairs():view==='mileage'?vMileage():view==='availability'?vAvailability():view==='routes'?vRoutes():view==='handovers'?vHandovers():
   view==='documents'?vList('documents','Permits and documents','Every permit, pass and document per vehicle, each with its own expiry. A vehicle can have as many as it needs; all of them feed the Renewals page and the daily reminder email.'):
   view==='expenses'?vExpenses():
@@ -870,9 +876,11 @@ function field([k,l,t,req],r){
  if(t==='jstatus'){const s=r.id?jobStatus(r):jobStatus(r);return `<label>${lab}<input id="${id}" readonly tabindex="-1" value="${esc(JST[s])}" style="background:var(--bg);font-weight:600"></label>`}
  if(t==='lines'){const L=Array.isArray(v)&&v.length?v:jobLines(r).map(l=>({...l,cat:l.cat||KIND_CAT[r.kind]||''}));return `<div class="wide jl"><span class="jlh">${lab}</span><div id="f_lines">${(L.length?L:[{}]).map(jobLineRow).join('')}</div><div class="jlf">${readOnly?'':'<button type="button" data-addline>+ Add more</button>'}<span>Total <b id="jltot">${esc(aed(L.reduce((s,l)=>s+num(l.amount),0)))}</b></span></div><p class="note" style="margin:0">One PR can cover several vehicles: enter each vehicle as its own job with the same PR / PO.</p></div>`}
  if(t==='sub'){const opts=CATS[r.category]||[];return `<label>${lab}<select id="${id}" name="${k}" ${readOnly?'disabled':''}><option value=""></option>${[...new Set([...opts,...(v&&!opts.includes(v)?[v]:[])])].map(o=>`<option ${v===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`}
- if(Array.isArray(t))return `<label>${lab}<select id="${id}" name="${k}" ${req?'required':''} ${readOnly?'disabled':''}><option value=""></option>${t.map(o=>`<option ${String(v)===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
+ if(t==='cat')t=Object.keys(CATS);
+ if(t==='ws'&&WORKSHOPS.length)t=WORKSHOPS;
+ if(Array.isArray(t))return `<label>${lab}<select id="${id}" name="${k}" ${req?'required':''} ${readOnly?'disabled':''}><option value=""></option>${(v!==''&&!t.includes(String(v))?[...t,String(v)]:t).map(o=>`<option ${String(v)===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
  if(t==='datetime')return `<label>${lab}<input id="${id}" name="${k}" type="datetime-local" value="${esc(toLocalInput(v))}" ${req?'required':''} ${readOnly?'readonly':''}></label>`;
- if(t==='ws')return `<label>${lab}<input id="${id}" name="${k}" list="workshops" value="${esc(v)}" autocomplete="off" ${readOnly?'readonly':''}></label>`;
+ if(t==='ws'&&!WORKSHOPS.length)return `<label>${lab}<input id="${id}" name="${k}" list="workshops" value="${esc(v)}" autocomplete="off" ${readOnly?'readonly':''}></label>`;
  if(t==='area')return `<label class="wide">${lab}<textarea id="${id}" name="${k}" ${readOnly?'readonly':''}>${esc(v)}</textarea></label>`;
  const ty=t==='num'?'number" step="any" inputmode="decimal':t==='date'?'date':'text';
  return `<label>${lab}<input id="${id}" name="${k}" type="${ty}" value="${esc(v)}" ${t==='plate'?'list="plates" autocomplete="off"':''} ${req?'required':''} ${readOnly?'readonly':''}></label>`;
@@ -889,10 +897,15 @@ function history(v){
  <h2>Recent history</h2><ul class="list">${ev.map(x=>`<li><span>${fd(x[0])} · ${esc(x[1])}</span><span class="n">${esc(x[2])}</span></li>`).join('')||'<li>No records yet.</li>'}</ul></div>`;
 }
 function openForm(coll,rec,pv){
- cur={coll,rec:rec||{},pv};const r=cur.rec,isNew=!r.id;
+ const roHere=(coll==='vehicles'&&view!=='m_vehicles')||(coll==='routes'&&view!=='m_routes'),ro0=readOnly;if(roHere)readOnly=true;
+ try{return openForm0(coll,rec,pv,roHere)}finally{readOnly=ro0}
+}
+function openForm0(coll,rec,pv,roHere){
+ if(coll==='vehicles'&&rec)rec={...rec,coordinator:coordFor(rec.depot)||rec.coordinator||''};
+ cur={coll,rec:rec||{},pv,ro:roHere};const r=cur.rec,isNew=!r.id;
  $('frm').innerHTML=`<div class="dh"><h2 style="margin:0">${isNew?'New '+SCH[coll].one:esc(r.plate||SCH[coll].one)}</h2><button type="button" data-close aria-label="Close">Close</button></div>
  <datalist id="plates">${S.vehicles.map(v=>`<option value="${esc(v.plate)}">`).join('')}</datalist>${coll==='handovers'?`<datalist id="hplates">${handVehicles().map(v=>`<option value="${esc(v.plate)}">${esc([v.depot,v.model].filter(Boolean).join(' · '))}</option>`).join('')}</datalist><datalist id="routelist">${activeRoutes().filter(x=>depAllowed(x.depot)).map(x=>`<option value="${esc(x.route_no)}">${esc(x.depot||"")}</option>`).join('')}</datalist>`:''}${coll==='routes'?`<datalist id="depotlist">${[...new Set([...DEPOTS,...S.vehicles.map(v=>v.depot).filter(Boolean)])].sort().map(d=>`<option value="${esc(d)}">`).join('')}</datalist>`:''}<datalist id="workshops">${[...new Set(S.repairs.map(x=>x.workshop).filter(Boolean))].sort().map(w=>`<option value="${esc(w)}">`).join('')}</datalist>
- <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${!isNew?'<div class="hist" id="chg"></div>':''}${coll==='repairs'&&!isNew?repairInfo(r):''}${coll==='vehicles'&&!isNew?history(r):''}${cur.pv?`<p class="note" style="padding:0 20px">Saving this also changes ${esc(cur.pv.plate)} to <b>In workshop</b>.</p>`:''}
+ <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${!isNew?'<div class="hist" id="chg"></div>':''}${coll==='repairs'&&!isNew?repairInfo(r):''}${coll==='vehicles'&&!isNew?history(r):''}${roHere&&coll==='vehicles'?`<p class="note" style="padding:0 20px 16px">${ADMIN?'To change this vehicle, open Masters → Vehicles.':'Vehicle details are changed by an admin.'}</p>`:''}${cur.pv?`<p class="note" style="padding:0 20px">Saving this also changes ${esc(cur.pv.plate)} to <b>In workshop</b>.</p>`:''}
  ${readOnly?'':`<div class="df"><span>${isNew||!ADMIN?'':`<button type="button" data-del>Delete</button>`}${coll==='repairs'&&!isNew&&!r.out_at?` <button type="button" data-release>Vehicle delivered</button>`:''}${coll==='handovers'&&!isNew?' <button type="button" data-hprint>Print / PDF</button>':''}</span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">Save</button></span></div>`}`;
  if(isNew&&coll!=='vehicles'){const d=$('f_date');if(d&&!d.value)d.value=new Date().toISOString().slice(0,10)}
  if(coll==='expenses'){const c=$('f_category'),sc=$('f_sub_category');c.addEventListener('change',()=>{const o=CATS[c.value]||[];sc.innerHTML='<option value=""></option>'+o.map(x=>`<option>${esc(x)}</option>`).join('');if(o.length===1)sc.value=o[0];const sp=$('f_spread_months');if(sp&&!sp.value&&SPREAD_CATS.has(c.value))sp.value='12'})}
@@ -903,6 +916,7 @@ function openForm(coll,rec,pv){
   const sv=()=>{$('f_status').value=JST[jobStatus({pr:$('f_pr').value,po:$('f_po').value,invoice_no:$('f_invoice_no').value})]};['f_pr','f_po','f_invoice_no'].forEach(id=>$(id).addEventListener('input',sv));
   $('f_invoice_no').addEventListener('change',()=>{const d=$('f_invoice_date');if($('f_invoice_no').value.trim()&&!d.value)d.value=today()})}
  if(coll==='handovers')hWire(r);
+ if(coll==='vehicles'&&!roHere){const d=$('f_depot');if(d)d.addEventListener('change',()=>{$('f_coordinator').value=coordFor(d.value)})}
  if(coll==='tyres'){const fill=()=>{const pl=($('f_plate').value||'').toUpperCase(),po=$('f_position').value,dt=$('f_date').value;if(!pl||!po)return;
   const prev=S.tyres.filter(x=>x.id!==r.id&&(x.plate||'').toUpperCase()===pl&&x.position===po&&(!dt||String(x.date)<dt)).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
   if(prev){if(!$('f_prev_change_date').value)$('f_prev_change_date').value=prev.date||'';if(!$('f_prev_change_km').value&&prev.fitted_km!=null)$('f_prev_change_km').value=prev.fitted_km}};
@@ -931,7 +945,9 @@ function showWarnings(w,btn){
  cur.warned=JSON.stringify(w);
 }
 $('frm').addEventListener('submit',async e=>{
- e.preventDefault();if(readOnly||!cur)return;
+ e.preventDefault();
+ if(cur&&cur.ro)return;
+ if(cur&&(cur.coll==='vehicles'||cur.coll==='routes')&&!mastersOpen()){toast('Masters are locked. Open Masters with your password to change '+(cur.coll==='vehicles'?'vehicles':'routes')+'.');return}if(readOnly||!cur)return;
  const btn=e.submitter;
  if(cur.mode==='release'){
   const out=$('r_out').value;if(!out)return;const outIso=new Date(out).toISOString();
@@ -949,9 +965,10 @@ $('frm').addEventListener('submit',async e=>{
   rec.cost=rec.lines.length?Math.round(rec.lines.reduce((s,l)=>s+num(l.amount),0)*100)/100:'';
   rec.status=jobStatus(rec);if(rec.status==='Closed'&&!rec.invoice_date)rec.invoice_date=today();
  }
+ if(cur.coll==='vehicles')rec.coordinator=coordFor(rec.depot)||null;
  if(cur.coll==='routes'){rec.route_no=String(rec.route_no||'').trim();if(S.routes.some(x=>x.id!==rec.id&&String(x.route_no)===rec.route_no)){toast(`Route ${rec.route_no} is already on the list.`);return}if(rec.max_vehicles===''||!rec.max_vehicles)rec.max_vehicles=1}
  if(cur.coll==='handovers'){
-  const v=vByPlate(rec.plate);if(!v){toast(`${rec.plate||'That vehicle'} is not in the fleet list.`);return}
+  const v=vByPlate(rec.plate);if(!v){const o=fleetAll().find(x=>FK.up(x.plate)===FK.up(rec.plate));toast(o?`${o.plate} belongs to ${o.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`:`${rec.plate||'That vehicle'} is not in the fleet list.`);return}
   rec.plate=v.plate;rec.depot=v.depot||null;
   if(!depAllowed(rec.depot)){toast(`${v.plate} belongs to ${rec.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`);return}
   if(rec.route_no&&!S.routes.some(x=>String(x.route_no)===rec.route_no)){toast(`Route ${rec.route_no} is not on the route list.`);return}
@@ -1038,6 +1055,7 @@ const RQ={tab:'day',date:null,dep:null,month:MON};
 let RDRAFT={},RDMON={},RDLOADING=null,RTPLAN=null;
 const myDeps=()=>{const me=TEAM.find(x=>String(x.email).toLowerCase()===ME);return Array.isArray(me&&me.depots)?me.depots.filter(Boolean):[]};
 const depAllowed=d=>ADMIN||!myDeps().length||myDeps().includes(d);
+const fleetAll=()=>ALLV.length?ALLV:S.vehicles;
 const RD_FROM=(()=>{const d=new Date();d.setDate(d.getDate()-75);return ld(d.toISOString())})();
 const activeRoutes=()=>S.routes.filter(r=>r.active!==false).sort(FK.routeSort);
 const savedFor=(date,rno)=>S.route_days.filter(x=>x.date===date&&String(x.route_no)===String(rno)).sort((a,b)=>String(a.id).localeCompare(String(b.id))).map(x=>FK.up(x.plate));
@@ -1057,16 +1075,16 @@ function rdStatus(iss,date,r){const ps=curFor(date,r).filter(Boolean),msg=[];let
 function vRoutes(){
  if(RQ.date===null)RQ.date=today();
  if(RQ.dep===null){const md=myDeps();RQ.dep=!ADMIN&&md.length===1?md[0]:''}
- const tabs=[['day','Day sheet'],['month','Monthly report'],['list','Route list']];
+ const tabs=[['day','Day sheet'],['month','Monthly report']];
  const deps=[...new Set([...S.routes.map(r=>r.depot).filter(Boolean)])].sort();
  const head=`<h1>Route availability</h1><p class="sub">Which vehicle ran each sales route, day by day. A vehicle can be on only one route a day; routes set for two vehicles take two.</p>
  <div class="bar" role="tablist">${tabs.map(([k,l])=>`<button type="button" data-rtab="${k}" class="${RQ.tab===k?'pri':''}" aria-pressed="${RQ.tab===k}">${l}</button>`).join('')}
  <select id="rdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${deps.map(d=>`<option ${RQ.dep===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`;
- if(!S.routes.length&&RQ.tab!=='list')return head+`<div class="empty">No routes yet. ${ADMIN?'Load the route list on the <b>Route list</b> tab.':'Ask an admin to load the route list.'}</div>`;
- return head+(RQ.tab==='month'?vRouteMonth():RQ.tab==='list'?vRouteList():vRouteDay());
+ if(!S.routes.length)return head+`<div class="empty">No routes yet. ${ADMIN?'Load the route list in <a href="#m_routes">Masters → Routes</a>.':'Ask an admin to load the route list.'}</div>`;
+ return head+(RQ.tab==='month'?vRouteMonth():vRouteDay());
 }
 function vRouteDay(){
- const date=RQ.date,rs=activeRoutes().filter(r=>!RQ.dep||r.depot===RQ.dep),iss=FK.routeIssues(dayEntries(date),S.routes,S.vehicles);
+ const date=RQ.date,rs=activeRoutes().filter(r=>!RQ.dep||r.depot===RQ.dep),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());
  const editable=rs.filter(r=>depAllowed(r.depot)),covered=rs.filter(r=>curFor(date,r).some(Boolean)).length,dirty=rs.filter(r=>routeChanged(date,r)).length;
  const fleetPl=S.vehicles.filter(v=>v.status!=='Sold');
  return `<div class="bar"><label style="display:flex;gap:8px;align-items:center">Date <input id="rdate" type="date" value="${esc(date)}" max="${today()}" style="width:auto"></label>
@@ -1086,7 +1104,7 @@ function rdSummary(rs,date,iss,dirty,covered){
 function rdApply(){ // read inputs into the draft and refresh checks without redrawing the table
  const date=RQ.date,d=RDRAFT[date]=RDRAFT[date]||{};
  document.querySelectorAll('input.rdp').forEach(i=>{const a=d[i.dataset.r]=d[i.dataset.r]||curFor(date,S.routes.find(r=>String(r.route_no)===i.dataset.r)||{route_no:i.dataset.r});a[+i.dataset.i]=FK.up(i.value)});
- const rs=activeRoutes().filter(r=>!RQ.dep||r.depot===RQ.dep),iss=FK.routeIssues(dayEntries(date),S.routes,S.vehicles);
+ const rs=activeRoutes().filter(r=>!RQ.dep||r.depot===RQ.dep),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());
  for(const r of rs){const c=document.querySelector(`[data-rst="${CSS.escape(String(r.route_no))}"]`);if(!c)continue;const st=rdStatus(iss,date,r);c.className=st.lvl==='hot'?'due hot':st.lvl==='mute'?'note':'';c.innerHTML=st.lvl==='warn'?`<span class="pill">${esc(st.t)}</span>`:esc(st.t);
   document.querySelectorAll(`input.rdp[data-r="${CSS.escape(String(r.route_no))}"]`).forEach(i=>i.style.borderColor=st.lvl==='hot'&&i.value?'var(--acc)':'')}
  const s=$('rdsum');if(s)s.innerHTML=rdSummary(rs,date,iss,rs.filter(r=>routeChanged(date,r)).length,rs.filter(r=>curFor(date,r).some(Boolean)).length);
@@ -1094,7 +1112,7 @@ function rdApply(){ // read inputs into the draft and refresh checks without red
 async function rdSave(btn){
  const date=RQ.date,rs=activeRoutes().filter(r=>(!RQ.dep||r.depot===RQ.dep)&&depAllowed(r.depot)&&routeChanged(date,r));
  if(!rs.length){toast('No changes to save.');return}
- const iss=FK.routeIssues(dayEntries(date),S.routes,S.vehicles);
+ const iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());
  if(iss.blocking){const p=Object.keys(iss.dup)[0];toast(p?`Duplicate: ${p} is on routes ${iss.dup[p].join(' and ')}. Fix it before saving.`:iss.unknown.length?`${iss.unknown[0]} is not in the fleet list.`:'A route has too many vehicles.');return}
  const rows=[];for(const r of rs){const ps=curFor(date,r).filter(Boolean);if(ps.length)ps.forEach(p=>rows.push({route_no:r.route_no,plate:p}));else rows.push({route_no:r.route_no,plate:''})}
  btn.disabled=true;
@@ -1135,7 +1153,7 @@ function vRouteMonth(){
 }
 function vRouteList(){
  const rs=S.routes.slice().sort(FK.routeSort).filter(r=>!RQ.dep||r.depot===RQ.dep);
- return `<div class="bar"><span class="sub" style="margin:0">${rs.length} route${rs.length===1?'':'s'}${RQ.dep?' in '+esc(RQ.dep):''} · fixed list${ADMIN?'':' (only admins can change it)'}</span><span style="flex:1"></span>
+ return `<div class="bar"><span class="sub" style="margin:0">${rs.length} route${rs.length===1?'':'s'}${RQ.dep?' in '+esc(RQ.dep):''} · fixed list</span><span style="flex:1"></span>
  ${ADMIN&&!readOnly?'<button type="button" data-rtimp>Import Excel</button><button type="button" class="pri" data-add="routes">Add route</button>':''}</div>
  ${ADMIN?'<p class="note">Excel columns: Route code, Depot, Vehicle code (regular vehicle), and optionally Vehicles (2 for a route that runs two vehicles). Existing routes are updated by route number; routes missing from the file are kept.</p>':''}
  ${rs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Route</th><th>Depot</th><th>Regular vehicle</th><th class="n">Vehicles</th></tr></thead><tbody>${rs.map(r=>`<tr ${ADMIN?`data-open="routes" data-id="${esc(r.id)}" tabindex="0"`:''}><td class="b">${esc(r.route_no)}</td><td>${esc(r.depot||'')}</td><td>${esc(r.default_plate||'')}</td><td class="n">${r.max_vehicles||1}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No routes yet.</div>'}`;
@@ -1201,6 +1219,85 @@ async function hPrint(){const r=cur.rec;if(!r||!r.id)return;const w=window.open(
  w.document.write('<p style="font:14px sans-serif">Preparing…</p>');const urls=await FK.signedUrls(sb,r.photos||[]);
  w.document.open();w.document.write(FK.handoverHtml(r,vByPlate(r.plate),urls,new URL('logo.png',location.href).href));w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(_){}},700)}
 
+/* ---------- masters ---------- */
+const MASTER_VIEWS=['m_vehicles','m_routes','m_depots','team','m_permits','m_cats','m_workshops'];
+let MUNLOCK=0;const MLOCK_MS=15*60*1000;
+const mastersOpen=()=>ADMIN&&Date.now()-MUNLOCK<MLOCK_MS;
+const MKIND={m_depots:['depot','Depots','Depots used for vehicles, routes and coordinators. A vehicle\'s depot decides which coordinator sees it.'],m_permits:['permit_type','Permit types','The only permit and document types that can be chosen when adding a permit, and the Permit expense sub-categories.'],m_workshops:['workshop','Workshops','Garages and vendors that can be chosen for vehicles under repair and workshop jobs.']};
+const mItems=(kind,parent)=>S.master_items.filter(m=>m.kind===kind&&(parent===undefined?!m.parent:m.parent===parent)).sort((a,b)=>(a.sort??1e9)-(b.sort??1e9)||String(a.name).localeCompare(String(b.name)));
+function mUsage(m){const n=m.name;
+ if(m.kind==='depot')return S.vehicles.filter(v=>v.depot===n).length+S.routes.filter(r=>r.depot===n).length+TEAM.filter(t=>(t.depots||[]).includes(n)).length;
+ if(m.kind==='permit_type')return S.documents.filter(d=>d.doc_type===n).length+S.expenses.filter(e=>e.category==='Permit'&&e.sub_category===n).length;
+ if(m.kind==='workshop')return S.repairs.filter(r=>r.workshop===n).length+S.jobs.filter(j=>j.vendor===n).length;
+ if(m.kind==='expense_cat'&&!m.parent)return S.expenses.filter(e=>e.category===n).length+S.jobs.filter(j=>(j.lines||[]).some(l=>l.cat===n)).length+mItems('expense_cat',n).length;
+ return S.expenses.filter(e=>e.category===m.parent&&e.sub_category===n).length}
+function applyMasters(){
+ if(!S.master_items.length)return; // until the masters SQL has run, the built-in lists are used
+ const act=(k,p)=>mItems(k,p).filter(m=>m.active!==false).map(m=>m.name);
+ DEPOTS.splice(0,DEPOTS.length,...act('depot'));
+ PERMIT_TYPES.splice(0,PERMIT_TYPES.length,...act('permit_type'));
+ for(const k of Object.keys(CATS))delete CATS[k];
+ for(const c of act('expense_cat'))CATS[c]=c==='Permit'?PERMIT_TYPES.filter(x=>x!=='Registration (Mulkiya)'):act('expense_cat',c);
+ JOB_CATS.splice(0,JOB_CATS.length,...Object.keys(CATS).filter(c=>!JOB_EXCL.includes(c)));
+ WORKSHOPS.splice(0,WORKSHOPS.length,...act('workshop'));
+}
+function vLock(){
+ if(!ADMIN)return `<h1>Masters</h1><div class="empty">Only admins can open Masters.</div>`;
+ return `<h1>Masters</h1><p class="sub">Vehicles, routes, depots, coordinators, permit types, expense categories and workshops are changed only here. Enter your password to open Masters.</p>
+ <form id="mlock" class="card" style="max-width:420px;margin-top:16px"><label>Your password<input id="mpass" type="password" autocomplete="current-password" required></label><p class="note" id="mmsg" style="min-height:1.2em"></p><button class="pri" type="submit">Open Masters</button></form>`;
+}
+function mHead(title,sub){return `<div class="bar" style="margin-bottom:0"><h1 style="margin:0">${title}</h1><span style="flex:1"></span><span class="pill ok">Masters open</span><button type="button" data-mclose>Lock Masters</button></div><p class="sub">${sub}</p>`}
+function vMasterList(v){
+ const [kind,title,sub]=MKIND[v],items=mItems(kind);
+ return mHead(title,sub)+`<form class="bar" data-madd="${kind}"><input class="grow" name="n" placeholder="New ${title.toLowerCase().replace(/s$/,'')}" required aria-label="New name"><button class="pri" type="submit">Add</button></form>
+ ${items.length?`<table class="stack"><thead><tr><th>Name</th><th class="n">Used by</th><th>Status</th><th></th></tr></thead><tbody>${items.map(m=>mRow(m)).join('')}</tbody></table>`:'<div class="empty">Nothing yet.</div>'}
+ <p class="note">Renaming updates every record that uses the name. Hidden items stay on old records but can't be chosen for new ones. Only unused items can be deleted.</p>`;
+}
+function mRow(m){const u=mUsage(m);return `<tr><td><input class="mname" data-mid="${esc(m.id)}" value="${esc(m.name)}" aria-label="Name" style="min-height:38px"></td><td class="n">${u}</td><td>${m.active===false?'<span class="pill">Hidden</span>':'<span class="pill ok">Active</span>'}</td>
+ <td style="white-space:nowrap"><button type="button" data-mtog="${esc(m.id)}">${m.active===false?'Show':'Hide'}</button> <button type="button" data-mdel="${esc(m.id)}" ${u?'disabled title="In use"':''}>Delete</button></td></tr>`}
+function vMasterCats(){
+ const mains=mItems('expense_cat');
+ return mHead('Expense categories','Main categories and their sub-categories. Expenses and workshop job lines can only use these; there is no free "Other". Permit sub-categories come from Permit types.')+
+ `<form class="bar" data-madd="expense_cat"><input class="grow" name="n" placeholder="New main category" required aria-label="New main category"><button class="pri" type="submit">Add category</button></form>
+ ${mains.map(c=>{const subs=mItems('expense_cat',c.name);return `<div class="card" style="margin-top:12px"><table class="stack"><tbody>${mRow(c)}</tbody></table>
+  ${c.name==='Permit'?'<p class="note">Sub-categories: the permit types in Masters → Permit types.</p>':`<details style="margin-left:18px"><summary style="cursor:pointer;min-height:40px;display:flex;align-items:center">${subs.length} sub-categor${subs.length===1?'y':'ies'}</summary>${subs.length?`<table class="stack"><tbody>${subs.map(mRow).join('')}</tbody></table>`:'<p class="note">No sub-categories.</p>'}
+  <form class="bar" data-madd="expense_cat" data-mparent="${esc(c.name)}"><input class="grow" name="n" placeholder="New sub-category under ${esc(c.name)}" required aria-label="New sub-category"><button type="submit">Add sub-category</button></form></details>`}</div>`}).join('')}`;
+}
+function vMasterVehicles(){return mHead('Vehicles','Add vehicles, edit their details and assign each one to a depot. Coordinators see the vehicles of the depots ticked for them in Coordinators and team.')+vList('vehicles','','',`<button type="button" data-imp>Import CSV</button>`).replace(/^<h1><\/h1><p class="sub"><\/p>/,'')}
+function vMasterRoutes(){const deps=[...new Set(S.routes.map(r=>r.depot).filter(Boolean))].sort();
+ return mHead('Routes','The fixed route list used by Route availability.')+`<div class="bar"><select id="rdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${deps.map(d=>`<option ${RQ.dep===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`+vRouteList()}
+async function mAdd(form){
+ const kind=form.dataset.madd,parent=form.dataset.mparent||null,name=form.n.value.trim();if(!name)return;
+ if(S.master_items.some(m=>m.kind===kind&&(m.parent||null)===parent&&m.name.toLowerCase()===name.toLowerCase())){toast(`${name} is already on the list.`);return}
+ const sort=Math.max(0,...mItems(kind,parent===null?undefined:parent).map(m=>m.sort||0))+1;
+ const {data,error}=await sb.from('master_items').insert({kind,name,parent,sort}).select().single();
+ if(error){toast(error.code==='23505'?`${name} is already on the list.`:'Could not add: '+error.message);return}
+ S.master_items.push(data);applyMasters();render();toast(`Added ${name}.`);
+}
+async function mRename(el){const m=S.master_items.find(x=>x.id===el.dataset.mid),nm=el.value.trim();if(!m||nm===m.name)return;
+ if(!nm){el.value=m.name;return}
+ if(S.master_items.some(x=>x.id!==m.id&&x.kind===m.kind&&(x.parent||null)===(m.parent||null)&&x.name.toLowerCase()===nm.toLowerCase())){toast(`${nm} is already on the list.`);el.value=m.name;return}
+ const u=mUsage(m);if(u&&!confirmRename(m,nm,u)){el.value=m.name;return}
+ el.disabled=true;const {data,error}=await sb.rpc('rename_master',{p_id:m.id,p_name:nm});el.disabled=false;
+ if(error){toast('Could not rename: '+error.message);el.value=m.name;return}
+ await loadAll();toast(`Renamed to ${nm}${data?`; ${data} record${data>1?'s':''} updated`:''}.`)}
+function confirmRename(m,nm,u){return window.confirm?confirm(`Rename "${m.name}" to "${nm}"? ${u} record${u>1?'s':''} using it will be updated.`):true}
+async function mToggle(id){const m=S.master_items.find(x=>x.id===id);if(!m)return;
+ const {error}=await sb.from('master_items').update({active:m.active===false}).eq('id',id);if(error){toast('Could not change: '+error.message);return}
+ m.active=m.active===false;applyMasters();render()}
+async function mDelete(id){const m=S.master_items.find(x=>x.id===id);if(!m||mUsage(m))return;
+ const {error}=await sb.from('master_items').delete().eq('id',id);if(error){toast('Could not delete: '+error.message);return}
+ S.master_items=S.master_items.filter(x=>x.id!==id);applyMasters();render();toast(`Deleted ${m.name}.`)}
+const coordFor=d=>TEAM.filter(t=>t.role!=='admin'&&(t.depots||[]).includes(d)).map(t=>t.name||t.email).join(', ');
+
+/* coordinators see only their depots' vehicles */
+let ALLV=[],SCOPE=null;
+const PLATE_TABLES=['repairs','jobs','fuel','fines','documents','expenses','tyres','tyre_events','odometer','handovers'];
+function scopeToDepots(){ALLV=S.vehicles.slice();SCOPE=null;const md=myDeps();if(ADMIN||!md.length)return;
+ S.vehicles=S.vehicles.filter(v=>md.includes(v.depot));SCOPE=new Set(S.vehicles.map(v=>FK.up(v.plate)));
+ for(const k of PLATE_TABLES)S[k]=S[k].filter(r=>!r.plate||SCOPE.has(FK.up(r.plate)))}
+const inScope=(k,r)=>!SCOPE||(k==='vehicles'?myDeps().includes(r.depot):!PLATE_TABLES.includes(k)||!r.plate||SCOPE.has(FK.up(r.plate)));
+
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
  const t=e.target.closest('button,[data-open]');if(!t)return;
@@ -1212,7 +1309,7 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.expdetail!==undefined){const rows=expRows();dlCsv(`rgc-expense-bills-${EF.month||'all'}.csv`,[['Date','Plate','Depot','Paid through','Category','Sub category','Description','Vendor','Bill no.','Voucher no.','Odometer','Spent by','Covers (months)','Amount'].map(csvCell).join(','),...rows.map(r=>[r.date,r.plate,depotOf(r),r.payment_type,r.category,r.sub_category,r.description,r.vendor,r.ref,r.voucher_no,r.odo,r.paid_by,num(r.spread_months)||1,num(r.amount)].map(csvCell).join(','))])}
  else if(t.dataset.expcost!==undefined){const rows=monthCosts(CM).sort((a,b)=>b.total-a.total);const csv=['Plate,Depot,Workshop,Tyres,Fuel,Expenses,Permits,Fines,Total',...rows.map(r=>[r.plate,r.depot,r.work,r.tyres,r.fuel,r.exp,r.permits,r.fines,r.total].map(csvCell).join(','))].join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=`rgc-vehicle-cost-${CM}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
- else if(t.dataset.imp!==undefined)$('csvIn').click();
+ else if(t.dataset.imp!==undefined){if(mastersOpen())$('csvIn').click();else render()}
  else if(t.dataset.close!==undefined)$('dlg').close();
  else if(t.dataset.release!==undefined){const r=cur.rec;$('dlg').close();openRelease(r)}
  else if(t.dataset.sendws!==undefined)openForm('repairs',{in_at:new Date().toISOString()});
@@ -1227,6 +1324,9 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.rnxlsx!==undefined){t.disabled=true;const rows=renewRows();await saveXlsx(`romana-renewals-${[Q.win,Q.rtype,Q.depot].filter(Boolean).join('-').replace(/[^\w-]+/g,'_')}-${today()}.xlsx`,[['Renewals',[['Romana Fleet Department · Renewals'],['Filters: '+renewFilterTxt()],[],...rows]]]);t.disabled=false}
  else if(t.dataset.rnpdf!==undefined){try{window.print()}catch(_){toast('Printing is not available here.')}}
  else if(t.dataset.rtab){RQ.tab=t.dataset.rtab;render()}
+ else if(t.dataset.mclose!==undefined){MUNLOCK=0;render();toast('Masters locked.')}
+ else if(t.dataset.mtog)await mToggle(t.dataset.mtog);
+ else if(t.dataset.mdel)await mDelete(t.dataset.mdel);
  else if(t.dataset.rdsave!==undefined){rdApply();await rdSave(t)}
  else if(t.dataset.rdcopy!==undefined){rdApply();rdCopy()}
  else if(t.dataset.rmxlsx!==undefined)await routeExcel(t);
@@ -1272,12 +1372,18 @@ document.addEventListener('change',async e=>{const em=e.target.dataset&&e.target
  const {error}=await sb.from('team').update({role:e.target.value}).eq('email',em);if(error){toast('Could not change role: '+error.message);render();return}
  const t=TEAM.find(x=>x.email===em);if(t)t.role=e.target.value;toast(`${em} is now ${e.target.value==='admin'?'an admin':'a coordinator'}.`)});
 document.addEventListener('submit',async e=>{
+ if(e.target.id==='mlock'){e.preventDefault();const pw=$('mpass').value;$('mmsg').textContent='Checking…';
+  const {error}=await sb.auth.signInWithPassword({email:ME,password:pw});
+  if(error){$('mmsg').textContent='Wrong password.';$('mpass').value='';$('mpass').focus();return}
+  MUNLOCK=Date.now();render();return}
+ if(e.target.dataset&&e.target.dataset.madd!==undefined){e.preventDefault();if(mastersOpen())await mAdd(e.target);else render();return}
  if(e.target.id==='tform'){e.preventDefault();const em=$('temail').value.trim().toLowerCase(),nm=$('tname').value.trim();if(!em)return;
   const {error}=await sb.from('team').upsert({email:em,name:nm||null,role:($('trole')||{}).value||'coordinator'});if(error){toast('Could not add: '+error.message);return}
   const r=await sb.from('team').select('*').order('added_at');TEAM=r.data||TEAM;render();toast('Added '+em+'.')}
  if(e.target.id==='sform'){e.preventDefault();const d=Math.max(1,Math.min(120,parseInt($('sdays').value)||30));
   const {error}=await sb.from('settings').update({reminder_days:d}).eq('id',1);if(error){toast('Could not save: '+error.message);return}SET.reminder_days=d;toast('Reminder window saved.')}
 });
+document.addEventListener('change',async e=>{if(e.target.classList&&e.target.classList.contains('mname')&&mastersOpen())await mRename(e.target)});
 document.addEventListener('change',async e=>{const em=e.target.dataset&&e.target.dataset.tdep;if(!em||!ADMIN)return;
  const ds=[...document.querySelectorAll(`input[data-tdep="${CSS.escape(em)}"]:checked`)].map(i=>i.value);
  const {error}=await sb.from('team').update({depots:ds.length?ds:null}).eq('email',em);if(error){toast('Could not save depots: '+error.message);e.target.checked=!e.target.checked;return}

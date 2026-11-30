@@ -14,7 +14,30 @@ do $$ begin assert (select count(*) from vehicles) = 0, 'outsider must not see v
 
 set request.jwt.claims = '{"email":"coord@test.local"}';
 do $$ begin assert (select count(*) from vehicles) = 2, 'coordinator should see vehicles'; end $$;
-update vehicles set driver = 'D1' where plate = '30001';
+do $$ begin
+  begin update vehicles set driver = 'D1' where plate = '30001'; raise exception 'coordinator changed vehicle master details';
+  exception when insufficient_privilege then null; end;
+end $$;
+update vehicles set status = 'In workshop', odo = 1000 where plate = '30001';
+do $$ begin assert (select status from vehicles where plate = '30001') = 'In workshop', 'coordinator could not change status'; end $$;
+do $$ begin
+  begin insert into vehicles (id, plate) values ('c1', '39999'); raise exception 'coordinator added a vehicle';
+  exception when insufficient_privilege then null; end;
+end $$;
+do $$ begin
+  begin insert into master_items (kind, name) values ('depot', 'X'); raise exception 'coordinator added a master item';
+  exception when insufficient_privilege then null; end;
+end $$;
+do $$ begin
+  begin insert into documents (plate, doc_type, expiry) values ('30001', 'Other', current_date); raise exception 'permit type outside masters accepted';
+  exception when check_violation then null; end;
+end $$;
+insert into documents (plate, doc_type, expiry) values ('30001', 'RTA permit', current_date);
+do $$ begin
+  begin insert into expenses (plate, date, category, amount) values ('30001', current_date, 'Other', 5); raise exception 'expense category outside masters accepted';
+  exception when check_violation then null; end;
+end $$;
+insert into expenses (plate, date, category, sub_category, amount) values ('30001', current_date, 'Battery', null, 5), ('30001', current_date, 'Permit', 'RTA permit', 5);
 delete from jobs;
 do $$ begin assert (select count(*) from jobs) = 1, 'coordinator must not be able to delete'; end $$;
 do $$ begin
@@ -37,7 +60,7 @@ end $$;
 reset role;
 
 do $$ begin
-  assert exists (select 1 from change_log where table_name = 'vehicles' and user_email = 'coord@test.local' and action = 'update' and changes ? 'driver'), 'coordinator edit not logged';
+  assert exists (select 1 from change_log where table_name = 'vehicles' and user_email = 'coord@test.local' and action = 'update' and changes ? 'status'), 'coordinator edit not logged';
   assert exists (select 1 from change_log where table_name = 'jobs' and user_email = 'first@test.local' and action = 'delete'), 'admin delete not logged';
 end $$;
 
@@ -100,6 +123,18 @@ set request.jwt.claims = '{"email":"shj@test.local"}';
 do $$ begin assert (select count(*) from handovers) = 1, 'coordinator sees another depot''s handovers'; end $$;
 delete from handovers;
 do $$ begin assert (select count(*) from handovers) = 1, 'coordinator deleted a handover'; end $$;
+reset role;
+
+-- rename a master item updates the records that use it (admin)
+set role authenticated;
+set request.jwt.claims = '{"email":"first@test.local"}';
+do $$ begin perform public.rename_master((select id from master_items where kind = 'permit_type' and name = 'RTA permit'), 'RTA trade permit'); end $$;
+do $$ begin assert (select count(*) from documents where doc_type = 'RTA trade permit') = 1 and (select count(*) from expenses where sub_category = 'RTA trade permit') = 1, 'rename did not cascade'; end $$;
+set request.jwt.claims = '{"email":"coord@test.local"}';
+do $$ begin
+  begin perform public.rename_master((select id from master_items where kind = 'depot' and name = 'DIP'), 'X'); raise exception 'coordinator renamed a master';
+  exception when insufficient_privilege then null; end;
+end $$;
 reset role;
 
 select 'All database rule tests passed.' as result;

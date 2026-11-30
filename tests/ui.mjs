@@ -51,7 +51,7 @@ await test('rejects someone not on the team', async () => {
   ok((await p.textContent('#lmsg')).includes('not on the fleet team'), 'stranger was not rejected');
   return p;
 });
-const VIEWS = ['dashboard','vehicles','repairs','availability','routes','handovers','renewals','documents','jobs','tyres','mileage','fuel','expenses','fines','costs','ledger','mis','team','log'];
+const VIEWS = ['dashboard','vehicles','repairs','availability','routes','handovers','m_vehicles','m_cats','renewals','documents','jobs','tyres','mileage','fuel','expenses','fines','costs','ledger','mis','team','log'];
 for (const [w, label] of [[1366, 'desktop'], [390, 'phone']]) {
   await test(`every page opens without errors or sideways scrolling (${label})`, async () => {
     const p = await open(WEB, { width: w });
@@ -65,8 +65,9 @@ for (const [w, label] of [[1366, 'desktop'], [390, 'phone']]) {
     return p;
   });
 }
+const unlock = async p => { await p.fill('#mpass', 'test'); await p.click('#mlock button[type=submit]'); await p.waitForTimeout(250); };
 await test('adds a vehicle and refuses a duplicate plate', async () => {
-  const p = await open(WEB); await go(p, 'vehicles');
+  const p = await open(WEB); await go(p, 'm_vehicles'); await unlock(p);
   await p.click('[data-add=vehicles]'); await p.fill('#f_plate', '20001'); await p.selectOption('#f_status', 'Active'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => window.__DB.vehicles.some(v => v.plate === '20001')), 'vehicle not saved');
   await p.click('[data-add=vehicles]'); await p.fill('#f_plate', '20001'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
@@ -81,10 +82,10 @@ await test('vehicles filter by company', async () => {
   return p;
 });
 await test('In workshop asks for details, delivery closes it', async () => {
-  const p = await open(WEB); await go(p, 'vehicles'); await p.fill('#q', '10010'); await p.waitForTimeout(200);
+  const p = await open(WEB); await go(p, 'm_vehicles'); await unlock(p); await p.fill('#q', '10010'); await p.waitForTimeout(200);
   await p.click('tr[data-open]'); await p.selectOption('#f_status', 'In workshop'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(150);
   ok((await p.textContent('#frm h2')).includes('workshop entry'), 'workshop popup did not open');
-  await p.fill('#f_workshop', 'Garage X'); await p.fill('#f_complaint', 'Noise'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(250);
+  await p.selectOption('#f_workshop', 'Garage X'); await p.fill('#f_complaint', 'Noise'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(250);
   let st = await p.evaluate(() => ({ v: window.__DB.vehicles.find(v => v.plate === '10010').status, open: window.__DB.repairs.some(r => r.plate === '10010' && !r.out_at) }));
   ok(st.v === 'In workshop' && st.open, 'vehicle/workshop entry not saved: ' + JSON.stringify(st));
   await p.click('tr[data-open]'); await p.selectOption('#f_status', 'Active'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(150);
@@ -233,15 +234,16 @@ await test('route list import (admin) and monthly Excel', async () => {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Route list'], ['Route No', 'Depot', 'Vehicle code', 'Vehicles'], ['R1', 'North', 'DUB10007A', 1], ['R7', 'East', '', 2]]), 'Routes');
   const f = path.join(tmpdir(), 'routes-test.xlsx'); XLSX.writeFile(wb, f);
   const p = await open(WEB); await go(p, 'routes');
+  ok(await p.locator('[data-rtab=list]').count() === 0, 'route list tab should be in Masters now');
   await p.click('[data-rdcopy]'); await p.waitForTimeout(150);
   ok(await p.locator('input.rdp[data-r="R3"]').inputValue() === '10002' && await p.locator('input.rdp[data-r="R6"]').inputValue() === '10006', 'fill did not use previous day and regular vehicle');
-  await p.click('[data-rtab=list]');
+  await go(p, 'm_routes'); await unlock(p);
   await p.setInputFiles('#rtIn', f); await p.waitForTimeout(500);
   ok((await p.textContent('#frm')).includes('1 new, 1 changed'), 'import preview wrong: ' + (await p.textContent('#frm')).slice(0, 200));
   await p.click('[data-rtapply]'); await p.waitForTimeout(250);
   ok(!(await p.evaluate(() => document.getElementById('dlg').open)), 'import dialog still open: ' + await p.textContent('#tmsg'));
   ok(await p.evaluate(() => window.__DB.routes.length === 7 && window.__DB.routes.find(r => r.route_no === 'R1').default_plate === '10007' && window.__DB.routes.find(r => r.route_no === 'R7').max_vehicles === 2), 'routes not imported');
-  await p.click('[data-rtab=month]'); await p.waitForTimeout(150);
+  await go(p, 'routes'); await p.click('[data-rtab=month]'); await p.waitForTimeout(150);
   if (XLSX_JS) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-rmxlsx]')]); ok((await d.suggestedFilename()).startsWith('romana-route-availability-'), 'route Excel name'); }
   return p;
 });
@@ -266,6 +268,47 @@ await test('vehicle handover: own depot only, damage marks and photos saved', as
   ok((await p.textContent('#tmsg')).includes('belongs to South'), 'other depot handover not blocked');
   return p;
 });
+await test('masters: password gate, add / rename / hide / delete, and selects use only masters', async () => {
+  const p = await open(WEB); await go(p, 'vehicles');
+  ok(await p.locator('[data-add=vehicles]').count() === 0 && await p.locator('[data-imp]').count() === 0, 'operations Vehicles still has Add / Import');
+  await p.click('tr[data-open] >> nth=0'); await p.waitForTimeout(100);
+  ok(await p.locator('#frm button[type=submit]').count() === 0 && await p.locator('#f_depot').isDisabled(), 'vehicle form editable outside Masters');
+  await p.click('#frm [data-close] >> nth=0');
+  await go(p, 'm_depots'); ok(await p.locator('#mlock').count() === 1, 'Masters not locked');
+  await p.fill('#mpass', 'wrong'); await p.click('#mlock button[type=submit]'); await p.waitForTimeout(200);
+  ok((await p.textContent('#mmsg')).includes('Wrong password'), 'wrong password accepted');
+  await unlock(p); ok(await p.locator('form[data-madd=depot]').count() === 1, 'Masters did not open');
+  await p.fill('form[data-madd=depot] input', 'West'); await p.click('form[data-madd=depot] button'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => window.__DB.master_items.some(m => m.kind === 'depot' && m.name === 'West')), 'depot not added');
+  await go(p, 'm_permits'); const rta = p.locator('input.mname[value="RTA permit"]'); await rta.fill('RTA trade permit');
+  p.once('dialog', d => d.accept()); await rta.dispatchEvent('change'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => window.__DB.documents[0].doc_type === 'RTA trade permit'), 'rename did not update permits');
+  const id = await p.evaluate(() => window.__DB.master_items.find(m => m.name === 'Salik tag').id);
+  await p.click(`[data-mtog="${id}"]`); await p.waitForTimeout(200);
+  await go(p, 'documents'); await p.click('[data-add=documents]');
+  const opts = await p.evaluate(() => [...document.querySelectorAll('#f_doc_type option')].map(o => o.textContent));
+  ok(opts.includes('RTA trade permit') && !opts.includes('Salik tag') && !opts.includes('Other'), 'permit types not from masters: ' + opts.join('|'));
+  await p.click('#frm [data-close] >> nth=0');
+  await go(p, 'm_cats'); await p.evaluate(() => document.querySelector('form[data-mparent="Battery"]').closest('details').open = true); await p.fill('form[data-mparent="Battery"] input', 'Battery terminal'); await p.click('form[data-mparent="Battery"] button'); await p.waitForTimeout(200);
+  await go(p, 'expenses'); await p.click('[data-add=expenses]'); await p.selectOption('#f_category', 'Battery');
+  ok(await p.evaluate(() => [...document.querySelectorAll('#f_sub_category option')].some(o => o.textContent === 'Battery terminal')), 'new sub-category not offered');
+  ok(!(await p.evaluate(() => [...document.querySelectorAll('#f_category option')].some(o => o.textContent === 'Other'))), 'Other category offered');
+  await p.click('#frm [data-close] >> nth=0');
+  await go(p, 'm_depots'); const wid = await p.evaluate(() => window.__DB.master_items.find(m => m.name === 'West').id);
+  await p.click(`[data-mdel="${wid}"]`); await p.waitForTimeout(200);
+  ok(!(await p.evaluate(() => window.__DB.master_items.some(m => m.name === 'West'))), 'unused depot not deleted');
+  ok(await p.locator('[data-mdel="m1"]').isDisabled(), 'used depot can be deleted');
+  await p.click('[data-mclose]'); await p.waitForTimeout(100); ok(await p.locator('#mlock').count() === 1, 'Lock Masters did not lock');
+  return p;
+});
+await test('coordinator sees only vehicles of their depots and no Masters', async () => {
+  const p = await open(WEB, { email: 'north@test.local' }); await go(p, 'vehicles');
+  const deps = await p.evaluate(() => [...document.querySelectorAll('main tbody tr')].map(tr => tr.textContent));
+  ok(deps.length === 8 && deps.every(t => t.includes('North')), 'coordinator sees other depots: ' + deps.length);
+  ok(!(await p.textContent('#nav')).includes('Masters'), 'coordinator sees Masters menu');
+  await go(p, 'm_vehicles'); ok((await p.textContent('main')).includes('Only admins'), 'coordinator can open Masters');
+  return p;
+});
 await test('Import Excel previews and applies under-repair changes', async () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['S.No.', 'Vehicle No.', 'Workshop', 'Depot', 'Coordinator', 'Complaint / Work Description', 'Date In', 'Days', 'Ideal Days', 'Ageing', 'Delivery Date', 'Remarks'],
@@ -287,7 +330,7 @@ await test('home shows active and not active, sends a vehicle to the workshop', 
   const p = await open(MOB, { width: 390, height: 844 });
   ok((await p.textContent('main h1')).includes('active'), 'home heading missing');
   await p.click('nav a[href="#vehicles"]'); await p.fill('#vq', '10012'); await p.waitForTimeout(200); await p.click('.item');
-  await p.click('[data-sendv]'); await p.fill('#s_ws', 'Garage M'); await p.click('#fsend [type=submit]'); await p.waitForTimeout(250);
+  await p.click('[data-sendv]'); await p.selectOption('#s_ws', 'Royal Smart'); await p.click('#fsend [type=submit]'); await p.waitForTimeout(250);
   ok(await p.evaluate(() => window.__DB.repairs.some(r => r.plate === '10012' && !r.out_at)), 'mobile send-to-workshop failed');
   return p;
 });

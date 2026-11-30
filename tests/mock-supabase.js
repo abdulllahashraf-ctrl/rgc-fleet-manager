@@ -3,7 +3,7 @@
 (() => {
   const D = JSON.parse(JSON.stringify(window.__SEED || {}));
   const DATA = ['vehicles','jobs','fuel','fines','documents','expenses','tyres','tyre_events','repairs','odometer','route_days','handovers'];
-  const SETUP = ['team','settings','depot_targets','routes'];
+  const SETUP = ['team','settings','depot_targets','routes','master_items'];
   D.__files = {};
   for (const t of [...DATA, ...SETUP, 'change_log']) D[t] = D[t] || [];
   let sess = null;
@@ -61,6 +61,17 @@
       signOut: async () => { sess = null; }
     },
     rpc: async (name, a) => {
+      if (name === 'rename_master') {
+        if (!isAdmin()) return deny('Only admins can change masters');
+        const m = D.master_items.find(x => x.id === a.p_id), old = m.name, nm = a.p_name.trim(); let n = 0;
+        m.name = nm; const set = (t, f, cond = () => true) => { for (const r of D[t] || []) if (r[f] === old && cond(r)) { r[f] = nm; n++; } };
+        if (m.kind === 'depot') { set('vehicles', 'depot'); set('routes', 'depot'); for (const t of D.team) if (t.depots) t.depots = t.depots.map(x => x === old ? nm : x); }
+        if (m.kind === 'permit_type') { set('documents', 'doc_type'); set('expenses', 'sub_category', r => r.category === 'Permit'); }
+        if (m.kind === 'workshop') { set('repairs', 'workshop'); set('jobs', 'vendor'); }
+        if (m.kind === 'expense_cat' && !m.parent) { set('expenses', 'category'); for (const x of D.master_items) if (x.parent === old) x.parent = nm; }
+        if (m.kind === 'expense_cat' && m.parent) set('expenses', 'sub_category', r => r.category === m.parent);
+        return { data: n, error: null };
+      }
       if (name !== 'set_route_day') return { data: !!me(), error: null };
       if (!me()) return deny('not signed in');
       const rows = a.p_rows, err = (code, message) => ({ data: null, error: { code, message } });
