@@ -162,6 +162,8 @@ await test('workshop job: category lines, automatic PR/PO/invoice status, MIS by
   const line = async (i, cat, desc, amt) => { const r = p.locator('#f_lines .jlr').nth(i); await r.locator('[data-jl=cat]').selectOption(cat); await r.locator('[data-jl=desc]').fill(desc); await r.locator('[data-jl=amount]').fill(amt); };
   await p.click('[data-add=jobs]'); await p.fill('#f_plate', '10001'); await p.fill('#f_date', `${MON}-05`); await p.fill('#f_estimate_no', 'EST-1'); await p.fill('#f_pr', 'PR-9');
   ok((await p.inputValue('#f_status')).includes('PO pending'), 'status not PR created / PO pending');
+  ok(!(await p.$('#f_kind')), 'job type field should be gone');
+  ok(await p.evaluate(() => { const o = [...document.querySelectorAll('#f_lines [data-jl=cat] option')].map(x => x.textContent); return o.includes('Shutter Repair') && o.includes('Passing Repair'); }), 'Shutter / Passing Repair categories missing');
   await line(0, 'Battery', 'Battery replaced', '400');
   await p.click('[data-addline]'); await line(1, 'Labour', 'Battery fitting', '50');
   await p.click('[data-addline]'); await line(2, 'Body Repair', 'Shutter repair', '300');
