@@ -7,8 +7,8 @@
 
 import XLSX from 'xlsx';
 
-export const TABLES = ['vehicles', 'repairs', 'documents', 'jobs', 'tyres', 'tyre_events', 'fuel', 'expenses', 'fines', 'odometer', 'depot_targets', 'team', 'settings', 'change_log'];
-const LABEL = { vehicles: 'Vehicles', repairs: 'Workshop entries', documents: 'Permits', jobs: 'Workshop jobs', tyres: 'Tyre fitments', tyre_events: 'Tyre services', fuel: 'Fuel bills', expenses: 'Expenses', fines: 'Fines', odometer: 'Odometer', depot_targets: 'Route targets', team: 'Team', settings: 'Settings', change_log: 'Change log (90 days)' };
+export const TABLES = ['vehicles', 'routes', 'route_days', 'handovers', 'repairs', 'documents', 'jobs', 'tyres', 'tyre_events', 'fuel', 'expenses', 'fines', 'odometer', 'depot_targets', 'team', 'settings', 'change_log'];
+const LABEL = { vehicles: 'Vehicles', routes: 'Routes', route_days: 'Route days', handovers: 'Vehicle handovers', repairs: 'Workshop entries', documents: 'Permits', jobs: 'Workshop jobs', tyres: 'Tyre fitments', tyre_events: 'Tyre services', fuel: 'Fuel bills', expenses: 'Expenses', fines: 'Fines', odometer: 'Odometer', depot_targets: 'Route targets', team: 'Team', settings: 'Settings', change_log: 'Change log (90 days)' };
 
 export function buildWorkbook(data, when = new Date()) {
   const wb = XLSX.utils.book_new();

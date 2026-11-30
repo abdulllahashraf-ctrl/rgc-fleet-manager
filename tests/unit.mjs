@@ -64,4 +64,24 @@ const RS = globalThis.RepairSync;
   assert.ok(many.warnings.length, 'mass delivery is flagged');
   console.log('  ✓ Excel under-repair sync');
 }
+{
+  await import('../app/fleet-kit.js'); const FK = globalThis.FleetKit;
+  const routes = [{ route_no: '1', depot: 'A', max_vehicles: 1 }, { route_no: '2', depot: 'A', max_vehicles: 1 }, { route_no: '9', depot: 'B', max_vehicles: 2 }];
+  const vehicles = [{ plate: '11' , status: 'Active' }, { plate: '22', status: 'In workshop' }, { plate: '33', status: 'Active' }];
+  let i = FK.routeIssues([{ route_no: '1', plate: '11' }, { route_no: '2', plate: ' 11 ' }, { route_no: '9', plate: '22' }, { route_no: '9', plate: '33' }], routes, vehicles);
+  assert.deepEqual(i.dup, { '11': ['1', '2'] }); assert.equal(i.down['22'], 'In workshop'); assert.equal(i.blocking, 1);
+  i = FK.routeIssues([{ route_no: '1', plate: '11' }, { route_no: '1', plate: '33' }, { route_no: '2', plate: '44' }], routes, vehicles);
+  assert.equal(i.over['1'], 2); assert.deepEqual(i.unknown, ['44']);
+  const rep = FK.monthReport([{ date: '2026-12-01', route_no: '1', plate: '11' }, { date: '2026-12-02', route_no: '1', plate: '11' }, { date: '2026-12-02', route_no: '2', plate: '33' }, { date: '2026-12-03', route_no: '1', plate: '33' }, { date: '2026-11-30', route_no: '1', plate: '11' }], routes, '2026-12');
+  assert.equal(rep.dim, 31); assert.equal(rep.entries, 4);
+  assert.deepEqual(rep.routeRows[0].vehicles.map(x => [x.plate, x.days]), [['11', 2], ['33', 1]]); assert.equal(rep.routeRows[0].covered, 3);
+  assert.deepEqual(rep.vehRows.find(v => v.plate === '33').routes, { '2': 1, '1': 1 });
+  const sh = FK.reportSheets(rep, vehicles); assert.equal(sh.length, 3); assert.equal(sh[2][1][1][3], '11'); assert.equal(sh[2][1][1].length, 33);
+  const pr = FK.parseRouteSheet([['Fleet routes'], ['S.No', 'Route Number', 'Depot', 'Route Name', 'ASM', 'No. of Vehicles'], [1, '101', 'Sharjah', 'Rolla', 'Ali', ''], [2, '102', 'Abu Dhabi', 'Mussafah', 'Omar', 2], [3, '101', 'x', '', '', ''], [4, '', '', '', '', '']]);
+  assert.deepEqual(pr.routes.map(r => [r.route_no, r.depot, r.name, r.asm, r.max_vehicles]), [['101', 'Sharjah', 'Rolla', 'Ali', 1], ['102', 'Abu Dhabi', 'Mussafah', 'Omar', 2]]);
+  assert.equal(pr.warnings.length, 1);
+  assert.ok(FK.truckSvg([{ x: 10, y: 10 }]).includes('data-mk="0"'));
+  assert.ok(FK.handoverHtml({ plate: '11', date: '2026-12-01', damages: [{ x: 1, y: 1, type: 'Dent', note: '<b>x</b>' }], photos: [] }, {}, {}).includes('&lt;b&gt;x'));
+  console.log('  ✓ Route availability and handover helpers');
+}
 console.log('Unit tests passed.');

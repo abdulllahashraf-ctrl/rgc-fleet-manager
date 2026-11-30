@@ -15,6 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
 <script src="../config.js"></script>
+<script src="../fleet-kit.js"></script>
 <style>
 /* VOICE: a pocket instrument for the fleet team: glanceable, exact, one-thumb.
    IDEA: the dashboard gauge from the web app shrunk to a phone: one big split bar, active vs not active.
@@ -31,7 +32,7 @@ header img{height:30px;background:#fff;border-radius:6px;padding:2px 5px}
 header b{font-size:16px;font-weight:600;flex:1}
 header small{font-size:12px;color:var(--mute)}
 main{padding:14px 14px calc(84px + env(safe-area-inset-bottom));max-width:720px;margin:auto}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding-bottom:env(safe-area-inset-bottom)}
 nav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 6px;color:var(--mute);text-decoration:none;font-size:11px;font-weight:500;min-height:56px;position:relative}
 nav a svg{width:24px;height:24px}
 nav a[aria-current]{color:var(--ink)}
@@ -126,7 +127,7 @@ const grp=v=>v?((v.category==='SB'?'SB-':'')+(v.depot||'')):'';
 
 const CFG=window.RGC_CONFIG||{};
 const sb=window.supabase&&CFG.supabaseUrl?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
-const S={vehicles:[],repairs:[],documents:[],jobs:[],fuel:[],expenses:[],fines:[],tyres:[],tyre_events:[],odometer:[]};
+const S={routes:[],route_days:[],handovers:[],vehicles:[],repairs:[],documents:[],jobs:[],fuel:[],expenses:[],fines:[],tyres:[],tyre_events:[],odometer:[]};
 const REQUIRED=['vehicles','jobs','fuel','fines'];
 let ME='',view='home',VQ={q:'',st:'all',dep:''},live=null;
 
@@ -162,14 +163,15 @@ function costOf(plate,m){
 /* ---------- data ---------- */
 async function loadAll(){
  $('sync').textContent='Loading…';
- for(const k in S){let all=[],from=0,bad=false;for(;;){const {data,error}=await sb.from(k).select('*').range(from,from+999);if(error){if(REQUIRED.includes(k))throw error;bad=true;break}all=all.concat(data);if(data.length<1000)break;from+=1000}S[k]=bad?[]:all}
+ {const t=await sb.from('team').select('*').eq('email',ME).maybeSingle();TEAMME=t.data||null;MADMIN=!!TEAMME&&(TEAMME.role==='admin'||TEAMME.role===undefined)}
+ for(const k in S){let all=[],from=0,bad=false;for(;;){let qq=sb.from(k).select('*');if(k==='route_days')qq=qq.gte('date',RD_FROM);const {data,error}=await qq.range(from,from+999);if(error){if(REQUIRED.includes(k))throw error;bad=true;break}all=all.concat(data);if(data.length<1000)break;from+=1000}S[k]=bad?[]:all}
  $('sync').textContent='Live';render();
 }
 function subscribe(){
  if(live)return;live=sb.channel('fleet-m');
  for(const k of Object.keys(S))live.on('postgres_changes',{event:'*',schema:'public',table:k},p=>{
   if(p.eventType==='DELETE')S[k]=S[k].filter(x=>x.id!==p.old.id);else{const a=S[k],i=a.findIndex(x=>x.id===p.new.id);i<0?a.push(p.new):a.splice(i,1,p.new)}
-  if($('sheet').hidden)render()});
+  if($('sheet').hidden&&!(document.activeElement&&document.activeElement.classList.contains('mrp')))render()});
  live.subscribe();
 }
 async function put(t,body){const {data,error}=await sb.from(t).upsert(body).select().single();if(error){toast('Could not save: '+error.message);throw error}
@@ -177,9 +179,10 @@ async function put(t,body){const {data,error}=await sb.from(t).upsert(body).sele
 let tt;function toast(m){$('toast').textContent=m;$('toast').style.display='block';clearTimeout(tt);tt=setTimeout(()=>$('toast').style.display='none',3500)}
 
 /* ---------- nav ---------- */
-const IC={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',vehicles:'<path d="M3 16V8a1 1 0 0 1 1-1h10v9M14 10h4l3 3v3h-7"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',workshop:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',alerts:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/>',more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
-const TABS=[['home','Home'],['vehicles','Vehicles'],['workshop','Workshop'],['alerts','Alerts'],['more','More']];
-function nav(){const al=alerts();const c={workshop:S.repairs.filter(r=>!r.out_at).length,alerts:al.count};
+const IC={routes:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h6.5"/>',handover:'<path d="M7 11l3-3 3 2 4-4"/><path d="M3 13l4 4 3-1 6 4 5-5"/><path d="M14 7h3v3"/>',home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',vehicles:'<path d="M3 16V8a1 1 0 0 1 1-1h10v9M14 10h4l3 3v3h-7"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',workshop:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',alerts:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/>',more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+const TABS=[['home','Home'],['vehicles','Vehicles'],['routes','Routes'],['handover','Handover'],['workshop','Workshop'],['more','More']];
+const VIEWS=[...TABS.map(t=>t[0]),'alerts'];
+function nav(){const al=alerts();const c={workshop:S.repairs.filter(r=>!r.out_at).length,more:al.count};
  $('nav').innerHTML=TABS.map(([k,l])=>`<a href="#${k}" ${view===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>${l}${c[k]?`<span class="ct">${c[k]}</span>`:''}</a>`).join('')}
 
 /* ---------- views ---------- */
@@ -251,10 +254,121 @@ function vMore(){
  return `<h1>${esc(aed(t('total')))}</h1><p class="sub">Fleet cost in ${esc(ml)} so far, permits spread over the months they cover.</p>
  <div class="card">${K.map(([k,l])=>`<div class="row" style="grid-template-columns:9.5em minmax(0,1fr) auto"><span>${l}</span><span class="track"><i style="width:${t(k)/mx*100}%;background:var(--ink)"></i></span><span class="n">${esc(aed(t(k)))}</span></div>`).join('')}</div>
  ${rows.length?`<h2>Highest-cost vehicles this month</h2><div class="list">${rows.slice(0,10).map(x=>`<button class="item" data-veh="${esc(x.v.id)}"><span class="m"><span class="t">${esc(plateTxt(x.v))}</span><span class="s" style="display:block">${esc(grp(x.v))}</span></span><span class="r"><b>${esc(aed(x.c.total))}</b></span></button>`).join('')}</div>`:''}
+ <h2>Needs action</h2><div class="list"><a class="item" href="#alerts" style="text-decoration:none"><span class="m"><span class="t">Alerts</span><span class="s" style="display:block">Overdue renewals, late deliveries, services due, jobs waiting for PO</span></span><span class="r">${alerts().count?`<span class="pill hot">${alerts().count}</span>`:''} ›</span></a></div>
  <h2>Full system</h2><div class="list"><a class="item" href="../#dashboard" style="text-decoration:none"><span class="m"><span class="t">Open the full web app</span><span class="s" style="display:block">Expenses, tyres, permits, odometer, availability reports and exports</span></span><span class="r">›</span></a></div>
  <h2>Account</h2><div class="card"><div class="kv"><dt>Signed in as</dt><dd>${esc(ME)}</dd></div><div class="acts"><button class="b" data-signout>Sign out</button></div></div>
  <p class="note">To install: on iPhone tap Share, then Add to Home Screen. On Android tap the menu, then Install app or Add to Home screen.</p>`;
 }
+
+/* ---------- route availability (mobile) ---------- */
+const FK=window.FleetKit;
+let TEAMME=null,MADMIN=false,RV={date:null,dep:null,mode:'day',month:MON},RDR={},MH=null;
+const myDeps=()=>Array.isArray(TEAMME&&TEAMME.depots)?TEAMME.depots.filter(Boolean):[];
+const depOk=d=>MADMIN||!myDeps().length||myDeps().includes(d);
+const RD_FROM=(()=>{const d=new Date();d.setDate(d.getDate()-75);return ld(d.toISOString())})();
+const actR=()=>S.routes.filter(r=>r.active!==false).sort(FK.routeSort);
+const savedFor=(date,rno)=>S.route_days.filter(x=>x.date===date&&String(x.route_no)===String(rno)).sort((a,b)=>String(a.id).localeCompare(String(b.id))).map(x=>FK.up(x.plate));
+const curFor=(date,r)=>{const d=RDR[date]&&RDR[date][r.route_no],s=savedFor(date,r.route_no);return Array.from({length:r.max_vehicles||1},(_,i)=>FK.up(d?d[i]:s[i]))};
+const rChanged=(date,r)=>!!(RDR[date]&&RDR[date][r.route_no])&&curFor(date,r).filter(Boolean).sort().join()!==savedFor(date,r.route_no).filter(Boolean).sort().join();
+function dayEntries(date){const out=[];for(const r of actR())for(const p of curFor(date,r))if(p)out.push({route_no:r.route_no,plate:p});return out}
+const shownR=()=>actR().filter(r=>!RV.dep||r.depot===RV.dep);
+function mStatus(iss,date,r){const ps=curFor(date,r).filter(Boolean),m=[];let l='';
+ for(const p of ps){if(iss.dup[p]){m.push(`${p} also on route ${iss.dup[p].filter(x=>String(x)!==String(r.route_no)).join(', ')}`);l='hot'}else if(iss.unknown.includes(p)){m.push(`${p} not in fleet list`);l='hot'}else if(iss.down[p]){m.push(`${p} ${iss.down[p].toLowerCase()}`);l=l||'warn'}}
+ if(iss.over[r.route_no]){m.push('Too many vehicles');l='hot'}
+ return ps.length?{t:m.join(' · ')||'OK',l:l||'ok'}:{t:'No vehicle',l:''}}
+function mSummary(date){const rs=shownR(),iss=FK.routeIssues(dayEntries(date),S.routes,S.vehicles),cov=rs.filter(r=>curFor(date,r).some(Boolean)).length,nd=Object.keys(iss.dup).length,dirty=rs.filter(r=>rChanged(date,r)).length;
+ return `<b>${cov}/${rs.length}</b> routes covered${nd?` · <span class="hot"><b>${nd} duplicate${nd>1?'s':''}</b></span>`:''}${dirty?` · ${dirty} unsaved`:''}`}
+function vRoutes(){
+ if(RV.date===null)RV.date=today();if(RV.dep===null){const md=myDeps();RV.dep=!MADMIN&&md.length===1?md[0]:''}
+ const deps=[...new Set(S.routes.map(r=>r.depot).filter(Boolean))].sort();
+ const top=`<h1>Routes</h1><div class="chips"><button class="chip" data-mmode="day" aria-pressed="${RV.mode==='day'}">Day sheet</button><button class="chip" data-mmode="month" aria-pressed="${RV.mode==='month'}">This month</button><select id="mrdep" style="width:auto;min-height:38px;border-radius:20px;padding:0 12px;flex:none" aria-label="Depot"><option value="">All depots</option>${deps.map(d=>`<option ${RV.dep===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`;
+ if(!S.routes.length)return top+'<div class="empty">No routes yet. An admin loads the route list in the web app (Route availability → Route list).</div>';
+ if(RV.mode==='month')return top+vRouteMonth();
+ const date=RV.date,rs=shownR(),iss=FK.routeIssues(dayEntries(date),S.routes,S.vehicles),ed=rs.some(r=>depOk(r.depot));
+ return top+`<label class="lbl" for="mrdate">Date</label><input id="mrdate" type="date" value="${esc(date)}" max="${today()}">
+ <p class="sub" id="msum" style="margin:10px 0">${mSummary(date)}</p>
+ <datalist id="mrpl">${fleet().map(v=>`<option value="${esc(v.plate)}">${esc(v.depot||'')}</option>`).join('')}</datalist>
+ <div class="list">${rs.map(r=>{const st=mStatus(iss,date,r),ok=depOk(r.depot);return `<div class="item" style="cursor:default;flex-wrap:wrap"><span class="m"><span class="t">${esc(r.route_no)}</span> <span class="lbl">${esc(r.depot||'')}</span><span class="s" style="display:block">${esc([r.name,r.asm].filter(Boolean).join(' · '))}</span><span class="s ${st.l==='hot'?'hot':''}" data-mst="${esc(r.route_no)}" style="display:block;white-space:normal">${esc(st.t)}</span></span>
+  <span style="display:flex;gap:6px;flex-direction:column">${curFor(date,r).map((p,i)=>`<input class="mrp" data-r="${esc(r.route_no)}" data-i="${i}" list="mrpl" value="${esc(p)}" placeholder="Vehicle no." inputmode="numeric" autocomplete="off" aria-label="Vehicle on route ${esc(r.route_no)}" style="width:8.5em" ${ok?'':'disabled'}>`).join('')}</span></div>`}).join('')}</div>
+ ${ed?`<div class="acts" style="position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--bg);padding:8px 0"><button class="b" data-mcopy>Copy previous day</button><button class="b pri" data-msave>Save day sheet</button></div>`:'<p class="note">These routes are not in your depots, so they are read-only.</p>'}`;
+}
+function mrApply(){const date=RV.date,d=RDR[date]=RDR[date]||{};
+ document.querySelectorAll('input.mrp').forEach(i=>{const r=S.routes.find(x=>String(x.route_no)===i.dataset.r);if(!r)return;const a=d[r.route_no]=d[r.route_no]||curFor(date,r);a[+i.dataset.i]=FK.up(i.value)});
+ const iss=FK.routeIssues(dayEntries(date),S.routes,S.vehicles);
+ for(const r of shownR()){const c=document.querySelector(`[data-mst="${CSS.escape(String(r.route_no))}"]`);if(!c)continue;const st=mStatus(iss,date,r);c.textContent=st.t;c.className='s '+(st.l==='hot'?'hot':'')}
+ $('msum').innerHTML=mSummary(date)}
+async function mrSave(btn){mrApply();const date=RV.date,rs=shownR().filter(r=>depOk(r.depot)&&rChanged(date,r));
+ if(!rs.length){toast('No changes to save.');return}
+ const iss=FK.routeIssues(dayEntries(date),S.routes,S.vehicles);if(iss.blocking){const p=Object.keys(iss.dup)[0];toast(p?`Duplicate: ${p} is on routes ${iss.dup[p].join(' and ')}.`:iss.unknown.length?`${iss.unknown[0]} is not in the fleet list.`:'A route has too many vehicles.');return}
+ const rows=[];for(const r of rs){const ps=curFor(date,r).filter(Boolean);if(ps.length)ps.forEach(p=>rows.push({route_no:r.route_no,plate:p}));else rows.push({route_no:r.route_no,plate:''})}
+ btn.disabled=true;const {error}=await sb.rpc('set_route_day',{p_date:date,p_rows:rows});btn.disabled=false;
+ if(error){toast(error.message.replace(/^.*?Duplicate:/,'Duplicate:'));return}
+ const {data}=await sb.from('route_days').select('*').eq('date',date);S.route_days=S.route_days.filter(x=>x.date!==date).concat(data||[]);delete RDR[date];render();toast(`Saved ${rs.length} route${rs.length>1?'s':''}.`)}
+function mrCopy(){mrApply();const date=RV.date,prev=[...new Set(S.route_days.map(x=>x.date).filter(d=>d<date))].sort().pop();if(!prev){toast('No earlier day to copy.');return}
+ const d=RDR[date]=RDR[date]||{},used=new Set(dayEntries(date).map(e=>e.plate));let n=0;
+ for(const r of shownR().filter(r=>depOk(r.depot))){if(curFor(date,r).some(Boolean))continue;const ps=savedFor(prev,r.route_no).filter(p=>!used.has(p));if(!ps.length)continue;ps.forEach(p=>used.add(p));d[r.route_no]=ps;n++}
+ render();toast(n?`Filled ${n} routes from ${fds(prev)}. Check, then Save.`:'Nothing to copy.')}
+function vRouteMonth(){
+ const m=RV.month,rs=S.routes.filter(r=>!RV.dep||r.depot===RV.dep),keep=new Set(rs.map(r=>String(r.route_no)));
+ const old=m+'-01'<RD_FROM,rep=old?null:FK.monthReport(S.route_days.filter(d=>keep.has(String(d.route_no))),rs,m);
+ const ml=new Date(m+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+ return `<label class="lbl" for="mrmon">Month</label><input id="mrmon" type="month" value="${esc(m)}" max="${MON}">
+ ${old?'<div class="empty" style="margin-top:12px">For older months use the full web app (Route availability → Monthly report).</div>':!rep.entries?`<div class="empty" style="margin-top:12px">No day sheets saved for ${esc(ml)}.</div>`:
+ `<p class="sub" style="margin:10px 0">${rep.routeRows.filter(r=>r.covered).length} of ${rep.routeRows.length} routes run · ${rep.vehRows.length} vehicles</p>
+ <div class="list">${rep.routeRows.map(r=>`<div class="item" style="cursor:default"><span class="m"><span class="t">${esc(r.route.route_no)}</span> <span class="lbl">${esc(r.route.depot||'')}</span><span class="s" style="display:block;white-space:normal">${r.vehicles.map(x=>`${esc(x.plate)} · ${x.days} d`).join(', ')||'No vehicle'}</span></span><span class="r">${r.covered}/${rep.dim} d</span></div>`).join('')}</div>
+ <p class="note">Excel and the full report are in the web app.</p>`}`;
+}
+
+/* ---------- vehicle handover (mobile) ---------- */
+const handFleet=()=>fleet().filter(v=>depOk(v.depot));
+function vHandover(){
+ const list=S.handovers.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,40);
+ return `<h1>Handover</h1><p class="sub">Vehicle handover / takeover with photos and damage marks.${!MADMIN&&myDeps().length?' '+esc(myDeps().join(', '))+'.':''}</p>
+ <div class="acts"><button class="b acc" data-newh>New handover</button></div>
+ <h2>Recent</h2>${list.length?`<div class="list">${list.map(h=>`<button class="item" data-hopen="${esc(h.id)}"><span class="m"><span class="t">${esc(h.plate)}</span> <span class="lbl">${esc(h.depot||'')}</span><span class="s" style="display:block">${esc([h.from_name,h.to_name].filter(Boolean).join(' → '))}${h.route_no?' · route '+esc(h.route_no):''}</span></span><span class="r">${esc(fds(h.date))}<br><span class="lbl">${(h.damages||[]).length} dmg · ${(h.photos||[]).length} ph</span></span></button>`).join('')}</div>`:'<div class="empty">No handovers yet.</div>'}`;
+}
+function mhDmg(){return MH.dm.map((d,i)=>`<div style="display:grid;grid-template-columns:1.6em 7.5em minmax(0,1fr) 44px;gap:6px;align-items:center;margin-top:6px" data-di="${i}"><b>${i+1}</b><select data-dt aria-label="Damage ${i+1} type">${FK.DAMAGE_TYPES.map(t=>`<option ${d.type===t?'selected':''}>${t}</option>`).join('')}</select><input data-dn value="${esc(d.note||'')}" placeholder="Where / what" aria-label="Damage ${i+1} note"><button type="button" class="x" style="font-size:18px" data-deldmg="${i}" aria-label="Remove damage ${i+1}">×</button></div>`).join('')}
+function mhPh(){const n=MH.ph.length+MH.nb.length;
+ return `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${MH.ph.map((p,i)=>`<div style="position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--panel);border:1px solid var(--line)">${MH.urls[p]?`<img src="${esc(MH.urls[p])}" alt="Photo ${i+1}" style="width:100%;height:100%;object-fit:cover">`:''}<button type="button" class="x" style="position:absolute;top:4px;right:4px;min-height:32px;min-width:32px;font-size:16px" data-rmph="o${i}" aria-label="Remove photo ${i+1}">×</button></div>`).join('')}
+ ${MH.nb.map((b,i)=>`<div style="position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line)"><img src="${esc(b.url)}" alt="New photo ${i+1}" style="width:100%;height:100%;object-fit:cover"><button type="button" class="x" style="position:absolute;top:4px;right:4px;min-height:32px;min-width:32px;font-size:16px" data-rmph="n${i}" aria-label="Remove new photo ${i+1}">×</button></div>`).join('')}</div>
+ <p class="note">${n} / ${FK.MAX_PHOTOS} photos</p>${n<FK.MAX_PHOTOS?`<div class="split"><label class="b" style="display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;min-height:48px;background:var(--panel);color:var(--ink);font-size:15px;margin:0">Take photo<input type="file" id="mcam" accept="image/*" capture="environment" hidden></label><label class="b" style="display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;min-height:48px;background:var(--panel);color:var(--ink);font-size:15px;margin:0">From gallery<input type="file" id="mgal" accept="image/*" multiple hidden></label></div>`:''}`}
+function mhDraw(){$('mdiag').innerHTML=FK.truckSvg(MH.dm);$('mdmg').innerHTML=mhDmg()}
+function handSheet(h){
+ h=h||{date:today(),damages:[],photos:[]};MH={rec:h,dm:(h.damages||[]).map(x=>({...x})),ph:[...(h.photos||[])],nb:[],urls:{}};
+ const sel=(id,opts,v)=>`<select id="${id}"><option value=""></option>${opts.map(o=>`<option ${v===o?'selected':''}>${o}</option>`).join('')}</select>`;
+ openSheet(`<div class="sh"><h1>${h.id?esc(h.plate):'New handover'}</h1><button class="x" data-close aria-label="Close">×</button></div>
+ <form id="fhand"><datalist id="hpl">${handFleet().map(v=>`<option value="${esc(v.plate)}">${esc([v.depot,v.model].filter(Boolean).join(' · '))}</option>`).join('')}</datalist><datalist id="hrt">${actR().filter(r=>depOk(r.depot)).map(r=>`<option value="${esc(r.route_no)}">${esc([r.depot,r.name].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
+ <label>Vehicle no. *<input id="h_plate" list="hpl" required inputmode="numeric" autocomplete="off" value="${esc(h.plate||'')}"></label><p class="note" id="h_dep">${esc(h.depot||'')}</p>
+ <div class="split"><div><label>Date *<input id="h_date" type="date" required value="${esc(h.date||today())}"></label></div><div><label>Odometer, km<input id="h_odo" type="number" inputmode="numeric" value="${esc(h.odo??'')}"></label></div></div>
+ <div class="split"><div><label>Route<input id="h_route" list="hrt" autocomplete="off" value="${esc(h.route_no||'')}"></label></div><div><label>Fuel level${sel('h_fuel',['Full','3/4','1/2','1/4','Reserve'],h.fuel_level)}</label></div></div>
+ <label>Handed over by (name)<input id="h_from" value="${esc(h.from_name||'')}"></label><label>Handed over by, SAP code<input id="h_fsap" value="${esc(h.from_sap||'')}"></label>
+ <label>Taken over by (name) *<input id="h_to" required value="${esc(h.to_name||'')}"></label><label>Taken over by, SAP code<input id="h_tsap" value="${esc(h.to_sap||'')}"></label>
+ <label>Overall condition${sel('h_cond',['Good','Fair','Damaged'],h.condition)}</label><label>Condition remarks<textarea id="h_rem">${esc(h.remarks||'')}</textarea></label>
+ <label>Damage · tap the drawing where it is</label><div id="mdiag" class="card" style="padding:6px;margin:0"></div><div id="mdmg"></div>
+ <label>Photos</label><div id="mph"></div>
+ <div class="acts"><button class="b acc" type="submit">Save handover</button>${h.id?'<button class="b" type="button" data-hprint>Print / PDF</button>':''}<button class="b" type="button" data-close>Cancel</button></div></form>`);
+ mhDraw();$('mph').innerHTML=mhPh();
+ if(MH.ph.length)FK.signedUrls(sb,MH.ph).then(u=>{if(!MH)return;MH.urls=u;const e=$('mph');if(e)e.innerHTML=mhPh()});
+ $('h_plate').addEventListener('change',()=>{const v=vBy($('h_plate').value);$('h_dep').textContent=v?[v.depot,v.model].filter(Boolean).join(' · '):'Not in the fleet list';
+  if(v&&!$('h_route').value){const rd=S.route_days.filter(x=>FK.up(x.plate)===FK.up(v.plate)).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(rd)$('h_route').value=rd.route_no}
+  if(v&&!$('h_from').value&&v.driver)$('h_from').value=v.driver});
+ $('mdiag').addEventListener('click',e=>{const svg=$('mdiag').querySelector('svg');if(!svg)return;const p=FK.svgPoint(svg,e);MH.dm.push({x:p.x,y:p.y,type:'Scratch',note:''});mhDraw()});
+ $('mdmg').addEventListener('input',e=>{const r=e.target.closest('[data-di]');if(!r)return;const d=MH.dm[+r.dataset.di];if(e.target.dataset.dn!==undefined)d.note=e.target.value;if(e.target.dataset.dt!==undefined)d.type=e.target.value});
+ $('mdmg').addEventListener('change',e=>{const r=e.target.closest('[data-di]');if(r&&e.target.dataset.dt!==undefined)MH.dm[+r.dataset.di].type=e.target.value});
+ $('mph').addEventListener('change',async e=>{if(!['mcam','mgal'].includes(e.target.id))return;const files=[...e.target.files],room=FK.MAX_PHOTOS-MH.ph.length-MH.nb.length;if(files.length>room)toast(`Up to ${FK.MAX_PHOTOS} photos; added ${room}.`);
+  for(const f of files.slice(0,room)){try{const b=await FK.compress(f);MH.nb.push({blob:b,url:URL.createObjectURL(b)})}catch(_){toast('That file is not a photo.')}}$('mph').innerHTML=mhPh()});
+}
+async function saveHand(btn){
+ const v=vBy($('h_plate').value);if(!v){toast('That vehicle is not in the fleet list.');return false}
+ if(!depOk(v.depot)){toast(`${v.plate} belongs to ${v.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`);return false}
+ const rt=$('h_route').value.trim();if(rt&&!S.routes.some(r=>String(r.route_no)===rt)){toast(`Route ${rt} is not on the route list.`);return false}
+ const h=MH.rec,id=h.id||(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,8)),odo=$('h_odo').value;
+ if(MH.nb.length){try{const paths=await FK.uploadPhotos(sb,id,MH.nb.map(b=>b.blob));MH.ph.push(...paths);MH.nb=[]}catch(err){toast('Could not upload photos: '+(err.message||err));return false}}
+ const body={id,date:$('h_date').value,plate:v.plate,depot:v.depot||null,odo:odo===''?null:num(odo),route_no:rt||null,fuel_level:$('h_fuel').value||null,from_name:$('h_from').value.trim()||null,from_sap:$('h_fsap').value.trim()||null,to_name:$('h_to').value.trim()||null,to_sap:$('h_tsap').value.trim()||null,condition:$('h_cond').value||null,remarks:$('h_rem').value.trim()||null,damages:MH.dm.map(d=>({x:d.x,y:d.y,type:d.type||'Other',note:(d.note||'').trim()})),photos:[...MH.ph]};
+ await put('handovers',body);if(body.odo&&body.odo>num(v.odo))await put('vehicles',{id:v.id,plate:v.plate,odo:body.odo});
+ toast(`Handover of ${v.plate} saved.`);MH=null;return true;
+}
+async function printHand(){const h=MH&&MH.rec;if(!h||!h.id)return;const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print.');return}const urls=await FK.signedUrls(sb,h.photos||[]);w.document.write(FK.handoverHtml(h,vBy(h.plate),urls,new URL('../logo.png',location.href).href));w.document.close();setTimeout(()=>{try{w.print()}catch(_){}},700)}
 
 /* ---------- vehicle sheet ---------- */
 function openSheet(html){$('sheetIn').innerHTML=`<div class="grab"></div>${html}`;$('sheet').hidden=false;document.body.style.overflow='hidden'}
@@ -270,7 +384,7 @@ function vehSheet(v,focusRep){
  <p class="sub">${esc([v.make,v.model,v.year].filter(Boolean).join(' · '))}</p>
  ${r?`<div class="card" style="margin-top:12px;border-color:var(--acc)"><b>In workshop ${wsDays(r)} days</b><dl class="kv" style="margin-top:8px"><dt>Workshop</dt><dd>${esc(r.workshop||'Not set')}</dd><dt>Complaint</dt><dd>${esc(r.complaint||'')}</dd><dt>In since</dt><dd>${esc(fdt(r.in_at))}</dd><dt>Promised</dt><dd class="${e.late?'hot':''}">${r.promised_date?esc(fd(r.promised_date)):'TBC'}</dd>${e.rev?`<dt>ETA changes</dt><dd>${e.rev} · ${esc(e.hist)}</dd>`:''}${r.remarks?`<dt>Remarks</dt><dd>${esc(r.remarks)}</dd>`:''}</dl>
   <div class="acts"><button class="b" data-eta="${esc(r.id)}">Update promised date</button><button class="b pri" data-deliver="${esc(r.id)}">Vehicle delivered</button></div></div>`
-  :`<div class="acts" style="margin-top:12px">${v.status==='Sold'?'':`<button class="b acc" data-sendv="${esc(v.id)}">Send to workshop</button>`}</div>`}
+  :`<div class="acts" style="margin-top:12px">${v.status==='Sold'?'':`<button class="b acc" data-sendv="${esc(v.id)}">Send to workshop</button>`}${v.status!=='Sold'&&depOk(v.depot)?`<button class="b" data-handv="${esc(v.plate)}">Handover / takeover</button>`:''}</div>`}
  <h2>Details</h2><div class="card"><dl class="kv"><dt>Depot</dt><dd>${esc(grp(v))}</dd><dt>Coordinator</dt><dd>${esc(v.coordinator||'')}</dd>${v.driver?`<dt>Driver</dt><dd>${esc(v.driver)}</dd>`:''}<dt>Type</dt><dd>${esc(v.type||'')}${v.category?' · '+esc(v.category):''}</dd><dt>Company</dt><dd>${esc(v.company||'')}</dd><dt>Chassis</dt><dd>${esc(v.chassis||'')}</dd>${v.odo?`<dt>Odometer</dt><dd>${num(v.odo).toLocaleString('en-AE')} km</dd>`:''}<dt>GPS</dt><dd>${esc(v.gps||'')}</dd></dl></div>
  <h2>Permits and renewals</h2>${docs.length?`<div class="list">${docs.map(x=>{const d=days(x.date);return `<div class="item" style="cursor:default"><span class="m"><span class="t" style="font-weight:500">${esc(x.kind)}</span></span><span class="r ${d!==null&&d<=30?'hot':''}">${esc(fd(x.date))}<br>${d!==null?dueTxt(d):''}</span></div>`}).join('')}</div>`:'<div class="empty">No expiry dates recorded.</div>'}
  <h2>This month</h2><div class="card"><dl class="kv"><dt>Total cost</dt><dd><b>${esc(aed(c.total))}</b></dd>${c.fuel?`<dt>Fuel</dt><dd>${esc(aed(c.fuel))}</dd>`:''}${c.work?`<dt>Workshop</dt><dd>${esc(aed(c.work))}</dd>`:''}${c.tyres?`<dt>Tyres</dt><dd>${esc(aed(c.tyres))}</dd>`:''}${c.exp?`<dt>Other expenses</dt><dd>${esc(aed(c.exp))}</dd>`:''}${c.reg?`<dt>Permits</dt><dd>${esc(aed(c.reg))}</dd>`:''}${c.fines?`<dt>Fines</dt><dd>${esc(aed(c.fines))}</dd>`:''}
@@ -302,11 +416,12 @@ function etaSheet(r){
 
 /* ---------- actions ---------- */
 document.addEventListener('submit',async e=>{
- const f=e.target;if(!['fsend','fdel','feta','lform'].includes(f.id))return;e.preventDefault();
+ const f=e.target;if(!['fsend','fdel','feta','lform','fhand'].includes(f.id))return;e.preventDefault();
  const btn=f.querySelector('[type=submit]');
  if(f.id==='lform'){$('lmsg').textContent='Signing in…';const {data,error}=await sb.auth.signInWithPassword({email:$('lemail').value.trim(),password:$('lpass').value});if(error){$('lmsg').textContent=error.message==='Invalid login credentials'?'Wrong email or password.':error.message;return}enter(data.session);return}
  btn.disabled=true;
  try{
+  if(f.id==='fhand'){if(!(await saveHand(btn))){btn.disabled=false;return}}
   if(f.id==='fsend'){const pl=$('s_plate').value.trim().toUpperCase(),v=vBy(pl);if(!v){toast('That plate is not in the fleet list.');btn.disabled=false;return}if(openRep(pl)){toast(`${pl} is already in the workshop.`);btn.disabled=false;return}
    const pd=$('s_pd').value||null;await put('repairs',{plate:v.plate,in_at:new Date($('s_in').value).toISOString(),workshop:$('s_ws').value.trim()||null,complaint:$('s_cmp').value.trim()||null,promised_date:pd,original_eta:pd,eta_history:pd?[{eta:pd,at:today()}]:[],remarks:$('s_rem').value.trim()||null});
    if(v.status!=='In workshop')await put('vehicles',{id:v.id,plate:v.plate,status:'In workshop'});toast(`${v.plate} sent to workshop.`)}
@@ -325,21 +440,34 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.veh!==undefined&&t.dataset.veh){const v=S.vehicles.find(x=>x.id===t.dataset.veh);if(v)vehSheet(v)}
  else if(t.dataset.st&&t.classList.contains('chip')){VQ.st=t.dataset.st;render()}
  else if(t.dataset.sendws!==undefined)sendSheet(null);
+ else if(t.dataset.mmode){RV.mode=t.dataset.mmode;render()}
+ else if(t.dataset.msave!==undefined)await mrSave(t);
+ else if(t.dataset.mcopy!==undefined)mrCopy();
+ else if(t.dataset.newh!==undefined)handSheet(null);
+ else if(t.dataset.handv){handSheet({date:today(),plate:t.dataset.handv,damages:[],photos:[]});const v=vBy(t.dataset.handv);if(v){$('h_dep').textContent=[v.depot,v.model].filter(Boolean).join(' · ');if(v.driver)$('h_from').value=v.driver}}
+ else if(t.dataset.hopen){const h=S.handovers.find(x=>x.id===t.dataset.hopen);if(h)handSheet(h)}
+ else if(t.dataset.deldmg!==undefined&&MH){MH.dm.splice(+t.dataset.deldmg,1);mhDraw()}
+ else if(t.dataset.rmph&&MH){const k=t.dataset.rmph,i=+k.slice(1);if(k[0]==='o')MH.ph.splice(i,1);else MH.nb.splice(i,1);$('mph').innerHTML=mhPh()}
+ else if(t.dataset.hprint!==undefined)await printHand();
  else if(t.dataset.sendv){sendSheet(S.vehicles.find(x=>x.id===t.dataset.sendv))}
  else if(t.dataset.deliver){deliverSheet(S.repairs.find(x=>x.id===t.dataset.deliver))}
  else if(t.dataset.eta){etaSheet(S.repairs.find(x=>x.id===t.dataset.eta))}
  else if(t.dataset.signout!==undefined){await sb.auth.signOut();if(live){sb.removeChannel(live);live=null}for(const k in S)S[k]=[];showLogin()}
 });
+document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('mrp'))mrApply()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)closeSheet()});
 
 /* ---------- render ---------- */
 function render(){
  if($('app').hidden)return;nav();
- $('main').innerHTML=view==='vehicles'?vVehicles():view==='workshop'?vWorkshop():view==='alerts'?vAlerts():view==='more'?vMore():vHome();
+ $('main').innerHTML=view==='routes'?vRoutes():view==='handover'?vHandover():view==='vehicles'?vVehicles():view==='workshop'?vWorkshop():view==='alerts'?vAlerts():view==='more'?vMore():vHome();
  const q=$('vq');if(q)q.oninput=()=>{VQ.q=q.value;const p=q.selectionStart;render();const n=$('vq');n.focus();n.setSelectionRange(p,p)};
  const d=$('vdep');if(d)d.onchange=()=>{VQ.dep=d.value;render()};
+ const rd=$('mrdate');if(rd)rd.onchange=()=>{if(rd.value){RV.date=rd.value;render()}};
+ const rp=$('mrdep');if(rp)rp.onchange=()=>{RV.dep=rp.value;render()};
+ const rm=$('mrmon');if(rm)rm.onchange=()=>{if(rm.value){RV.month=rm.value;render()}};
 }
-function route(){const h=location.hash.slice(1);view=TABS.some(t=>t[0]===h)?h:'home';window.scrollTo(0,0);render()}
+function route(){const h=location.hash.slice(1);view=VIEWS.includes(h)?h:'home';window.scrollTo(0,0);render()}
 addEventListener('hashchange',route);
 function showLogin(msg){$('login').hidden=false;$('app').hidden=true;$('lmsg').textContent=msg||''}
 async function enter(session){

@@ -51,7 +51,7 @@ await test('rejects someone not on the team', async () => {
   ok((await p.textContent('#lmsg')).includes('not on the fleet team'), 'stranger was not rejected');
   return p;
 });
-const VIEWS = ['dashboard','vehicles','repairs','availability','renewals','documents','jobs','tyres','mileage','fuel','expenses','fines','costs','ledger','mis','team','log'];
+const VIEWS = ['dashboard','vehicles','repairs','availability','routes','handovers','renewals','documents','jobs','tyres','mileage','fuel','expenses','fines','costs','ledger','mis','team','log'];
 for (const [w, label] of [[1366, 'desktop'], [390, 'phone']]) {
   await test(`every page opens without errors or sideways scrolling (${label})`, async () => {
     const p = await open(WEB, { width: w });
@@ -206,6 +206,63 @@ await test('renewals filter by registration / insurance and show both expiry col
   if (XLSX_JS) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-rnxlsx]')]); ok((await d.suggestedFilename()).startsWith('romana-renewals-all-regins'), 'renewals Excel name'); }
   return p;
 });
+await test('route day sheet: coordinator fills own depot, duplicates blocked, swap saves', async () => {
+  const p = await open(WEB, { email: 'north@test.local' }); await go(p, 'routes');
+  const inp = r => p.locator(`input.rdp[data-r="${r}"]`).first();
+  ok(await p.inputValue('#rdep') === 'North', 'depot not defaulted to own depot'); await p.selectOption('#rdep', ''); await p.waitForTimeout(150);
+  ok(!(await inp('R1').isDisabled()) && await inp('R3').isDisabled(), 'depot limits on inputs wrong');
+  await p.click('[data-rdcopy]'); await p.waitForTimeout(150);
+  ok(await inp('R1').inputValue() === '10001' && await inp('R2').inputValue() === '10004', 'copy previous day failed');
+  await inp('R2').fill('10001'); await p.waitForTimeout(100);
+  ok((await p.textContent('[data-rst="R2"]')).includes('also on route R1'), 'duplicate not flagged');
+  await p.click('[data-rdsave]'); await p.waitForTimeout(200);
+  ok((await p.textContent('#tmsg')).includes('Duplicate'), 'duplicate save not blocked');
+  ok(await p.evaluate(() => window.__DB.route_days.length === 3), 'duplicate was saved');
+  await inp('R2').fill('10007'); await p.click('[data-rdsave]'); await p.waitForTimeout(250);
+  const today = await p.evaluate(() => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; });
+  ok(await p.evaluate(t => window.__DB.route_days.filter(d => d.date === t).map(d => d.route_no + ':' + d.plate).sort().join(), today) === 'R1:10001,R2:10007', 'day sheet not saved');
+  await inp('R1').fill('10007'); await inp('R2').fill('10001'); await p.click('[data-rdsave]'); await p.waitForTimeout(250);
+  ok(await p.evaluate(t => window.__DB.route_days.filter(d => d.date === t).map(d => d.route_no + ':' + d.plate).sort().join(), today) === 'R1:10007,R2:10001', 'swap not saved');
+  ok(!(await p.$('[data-rtimp]')), 'coordinator should not see route import');
+  await p.click('[data-rtab=month]'); await p.waitForTimeout(150);
+  ok((await p.textContent('main')).includes('By vehicle'), 'monthly report missing');
+  return p;
+});
+await test('route list import (admin) and monthly Excel', async () => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Route list'], ['Route No', 'Depot', 'Area', 'ASM', 'Vehicles'], ['R1', 'North', 'Area R1 new', 'ASM North', 1], ['R7', 'East', 'Area R7', 'ASM East', 2]]), 'Routes');
+  const f = path.join(tmpdir(), 'routes-test.xlsx'); XLSX.writeFile(wb, f);
+  const p = await open(WEB); await go(p, 'routes'); await p.click('[data-rtab=list]');
+  await p.setInputFiles('#rtIn', f); await p.waitForTimeout(500);
+  ok((await p.textContent('#frm')).includes('1 new, 1 changed'), 'import preview wrong: ' + (await p.textContent('#frm')).slice(0, 200));
+  await p.click('[data-rtapply]'); await p.waitForTimeout(250);
+  ok(!(await p.evaluate(() => document.getElementById('dlg').open)), 'import dialog still open: ' + await p.textContent('#tmsg'));
+  ok(await p.evaluate(() => window.__DB.routes.length === 7 && window.__DB.routes.find(r => r.route_no === 'R1').name === 'Area R1 new' && window.__DB.routes.find(r => r.route_no === 'R7').max_vehicles === 2), 'routes not imported');
+  await p.click('[data-rtab=month]'); await p.waitForTimeout(150);
+  if (XLSX_JS) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-rmxlsx]')]); ok((await d.suggestedFilename()).startsWith('romana-route-availability-'), 'route Excel name'); }
+  return p;
+});
+await test('vehicle handover: own depot only, damage marks and photos saved', async () => {
+  const p = await open(WEB, { email: 'north@test.local' }); await go(p, 'handovers');
+  ok(!(await p.textContent('main')).includes('Driver S'), 'coordinator sees another depot\'s handover');
+  await p.click('[data-add=handovers]');
+  ok(await p.evaluate(() => [...document.querySelectorAll('#hplates option')].every(o => ['10001', '10004', '10007', '10010', '10013', '10016', '10019', '10022'].includes(o.value))), 'plate list not limited to own depot');
+  await p.fill('#f_plate', '10001'); await p.dispatchEvent('#f_plate', 'change'); await p.fill('#f_to_name', 'Driver N'); await p.fill('#f_to_sap', 'S123'); await p.fill('#f_odo', '120000');
+  ok(await p.inputValue('#f_depot') === 'North', 'depot not filled from vehicle');
+  const box = await p.locator('#hdiag svg').boundingBox(); await p.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.2);
+  await p.locator('#hdmg [data-dn]').first().fill('Rear shutter dent');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await p.setInputFiles('#hphin', { name: 'a.png', mimeType: 'image/png', buffer: png }); await p.waitForTimeout(400);
+  ok((await p.textContent('#hphc')).startsWith('1 /'), 'photo not added');
+  await p.click('#frm button[type=submit]'); await p.waitForTimeout(400);
+  const h = await p.evaluate(() => window.__DB.handovers.find(x => x.plate === '10001'));
+  ok(h && h.depot === 'North' && h.damages.length === 1 && h.damages[0].note === 'Rear shutter dent' && h.photos.length === 1 && h.to_sap === 'S123', 'handover not saved: ' + JSON.stringify(h));
+  ok(await p.evaluate(p0 => !!window.__DB.__files[p0], h.photos[0]), 'photo not uploaded');
+  ok(await p.evaluate(() => window.__DB.vehicles.find(v => v.plate === '10001').odo === 120000), 'vehicle odometer not updated');
+  await p.click('[data-add=handovers]'); await p.fill('#f_plate', '10002'); await p.fill('#f_to_name', 'X'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
+  ok((await p.textContent('#tmsg')).includes('belongs to South'), 'other depot handover not blocked');
+  return p;
+});
 await test('Import Excel previews and applies under-repair changes', async () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['S.No.', 'Vehicle No.', 'Workshop', 'Depot', 'Coordinator', 'Complaint / Work Description', 'Date In', 'Days', 'Ideal Days', 'Ageing', 'Delivery Date', 'Remarks'],
@@ -229,6 +286,30 @@ await test('home shows active and not active, sends a vehicle to the workshop', 
   await p.click('nav a[href="#vehicles"]'); await p.fill('#vq', '10012'); await p.waitForTimeout(200); await p.click('.item');
   await p.click('[data-sendv]'); await p.fill('#s_ws', 'Garage M'); await p.click('#fsend [type=submit]'); await p.waitForTimeout(250);
   ok(await p.evaluate(() => window.__DB.repairs.some(r => r.plate === '10012' && !r.out_at)), 'mobile send-to-workshop failed');
+  return p;
+});
+
+await test('mobile: route day sheet with duplicate check, and a handover with damage and photo', async () => {
+  const p = await open(MOB, { width: 390, height: 844, email: 'north@test.local' });
+  await p.click('nav a[href="#routes"]'); await p.waitForTimeout(150);
+  ok(await p.inputValue('#mrdep') === 'North', 'mobile depot default');
+  await p.click('[data-mcopy]'); await p.waitForTimeout(150);
+  await p.locator('input.mrp[data-r="R2"]').fill('10001'); await p.waitForTimeout(100);
+  ok((await p.textContent('[data-mst="R2"]')).includes('also on route R1'), 'mobile duplicate not flagged');
+  await p.click('[data-msave]'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => window.__DB.route_days.length === 3), 'mobile saved a duplicate');
+  await p.locator('input.mrp[data-r="R2"]').fill('10004'); await p.click('[data-msave]'); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => window.__DB.route_days.length === 5), 'mobile day sheet not saved');
+  await p.click('nav a[href="#handover"]'); await p.click('[data-newh]'); await p.waitForTimeout(100);
+  await p.fill('#h_plate', '10004'); await p.dispatchEvent('#h_plate', 'change'); await p.fill('#h_to', 'Driver M'); await p.fill('#h_tsap', 'S9');
+  ok(await p.inputValue('#h_route') === 'R2', 'route not suggested from today\'s sheet');
+  await p.locator('#mdiag svg').scrollIntoViewIfNeeded(); const box = await p.locator('#mdiag svg').boundingBox(); await p.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.7);
+  await p.locator('#mdmg [data-dn]').first().fill('Rear bumper');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await p.setInputFiles('#mgal', { name: 'b.png', mimeType: 'image/png', buffer: png }); await p.waitForTimeout(400);
+  await p.click('#fhand [type=submit]'); await p.waitForTimeout(400);
+  const h = await p.evaluate(() => window.__DB.handovers.find(x => x.plate === '10004'));
+  ok(h && h.damages.length === 1 && h.photos.length === 1 && h.route_no === 'R2' && h.to_sap === 'S9', 'mobile handover not saved: ' + JSON.stringify(h));
   return p;
 });
 

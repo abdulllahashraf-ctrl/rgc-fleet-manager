@@ -31,6 +31,7 @@ The phone version is at `…/rgc-fleet-manager/m/` (also linked as **Mobile app*
 
 9. New query again, paste all of `supabase/11_roles_changelog.sql`, tap **Run** (admin / coordinator roles and the change log). The first person on the Team list becomes admin.
 10. New query again, paste all of `supabase/12_job_lines.sql`, tap **Run** (workshop job estimate no., invoice no. and category cost lines; status follows PR, PO and invoice).
+11. New query again, paste all of `supabase/13_routes_handovers.sql`, tap **Run** (route availability, vehicle handover / takeover, coordinator depots and the private `handover-photos` storage bucket).
 
 All files are safe to run again; nothing is duplicated.
 

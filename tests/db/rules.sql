@@ -42,4 +42,64 @@ do $$ begin
 end $$;
 
 
+-- ---------- Routes, route days, handovers ----------
+reset role;
+insert into vehicles (id, plate, type, status, depot) values ('t3', '30003', 'Truck', 'Active', 'Sharjah'), ('t4', '30004', 'Truck', 'Active', 'Abu Dhabi'), ('t5', '30005', 'Truck', 'Active', 'Abu Dhabi');
+insert into team (email, role, depots) values ('shj@test.local', 'coordinator', array['Sharjah']) on conflict (email) do update set depots = excluded.depots;
+set role authenticated;
+set request.jwt.claims = '{"email":"shj@test.local"}';
+do $$ begin
+  begin insert into routes (route_no, depot) values ('X1', 'Sharjah'); raise exception 'coordinator added a route';
+  exception when insufficient_privilege then null; end;
+end $$;
+set request.jwt.claims = '{"email":"first@test.local"}';
+insert into routes (route_no, depot, max_vehicles) values ('101', 'Sharjah', 1), ('102', 'Sharjah', 1), ('201', 'Abu Dhabi', 2);
+-- coordinator of Sharjah: can save Sharjah routes, not Abu Dhabi
+set request.jwt.claims = '{"email":"shj@test.local"}';
+do $$ begin assert public.set_route_day(current_date, '[{"route_no":"101","plate":"30001"},{"route_no":"102","plate":"30002"}]') = 2, 'day save failed'; end $$;
+do $$ begin
+  begin perform public.set_route_day(current_date, '[{"route_no":"201","plate":"30004"}]'); raise exception 'coordinator saved another depot''s route';
+  exception when insufficient_privilege then null; end;
+end $$;
+-- same vehicle on two routes the same day
+do $$ begin
+  begin perform public.set_route_day(current_date, '[{"route_no":"101","plate":"30003"},{"route_no":"102","plate":"30003"}]'); raise exception 'duplicate in one save accepted';
+  exception when unique_violation then null; end;
+end $$;
+-- swap between routes works in one save
+do $$ begin perform public.set_route_day(current_date, '[{"route_no":"101","plate":"30002"},{"route_no":"102","plate":"30001"}]'); end $$;
+do $$ begin assert (select plate from route_days where date = current_date and route_no = '101') = '30002', 'swap failed'; end $$;
+-- a vehicle already on an Abu Dhabi route cannot go on a Sharjah route the same day
+set request.jwt.claims = '{"email":"first@test.local"}';
+do $$ begin perform public.set_route_day(current_date, '[{"route_no":"201","plate":"30004"},{"route_no":"201","plate":"30005"}]'); end $$;
+do $$ begin assert (select count(*) from route_days where date = current_date and route_no = '201') = 2, 'two vehicles on the 2-vehicle route failed'; end $$;
+set request.jwt.claims = '{"email":"shj@test.local"}';
+do $$ begin
+  begin perform public.set_route_day(current_date, '[{"route_no":"101","plate":"30004"}]'); raise exception 'vehicle on two depots'' routes accepted';
+  exception when unique_violation then null; end;
+end $$;
+-- capacity: a 1-vehicle route cannot take 2 through direct inserts either
+set request.jwt.claims = '{"email":"first@test.local"}';
+do $$ begin
+  begin insert into route_days (date, route_no, plate) values (current_date, '101', '30003'); raise exception 'route over capacity accepted';
+  exception when unique_violation then null; end;
+end $$;
+-- coordinators cannot delete route days directly
+set request.jwt.claims = '{"email":"shj@test.local"}';
+delete from route_days;
+do $$ begin assert (select count(*) from route_days) = 4, 'coordinator deleted route days'; end $$;
+-- handovers: own depot only, no delete
+insert into handovers (date, plate, depot, to_name) values (current_date, '30003', 'Sharjah', 'Driver A');
+do $$ begin
+  begin insert into handovers (date, plate, depot) values (current_date, '30004', 'Abu Dhabi'); raise exception 'handover for another depot accepted';
+  exception when insufficient_privilege then null; end;
+end $$;
+set request.jwt.claims = '{"email":"first@test.local"}';
+insert into handovers (date, plate, depot) values (current_date, '30004', 'Abu Dhabi');
+set request.jwt.claims = '{"email":"shj@test.local"}';
+do $$ begin assert (select count(*) from handovers) = 1, 'coordinator sees another depot''s handovers'; end $$;
+delete from handovers;
+do $$ begin assert (select count(*) from handovers) = 1, 'coordinator deleted a handover'; end $$;
+reset role;
+
 select 'All database rule tests passed.' as result;
