@@ -224,6 +224,7 @@ await test('route day sheet: coordinator fills own depot, duplicates blocked, sw
   await inp('R1').fill('10007'); await inp('R2').fill('10001'); await p.click('[data-rdsave]'); await p.waitForTimeout(250);
   ok(await p.evaluate(t => window.__DB.route_days.filter(d => d.date === t).map(d => d.route_no + ':' + d.plate).sort().join(), today) === 'R1:10007,R2:10001', 'swap not saved');
   ok(!(await p.$('[data-rtimp]')), 'coordinator should not see route import');
+  ok(!(await p.$('select[data-rdepset]')), 'coordinator should not see depot picker');
   await p.click('[data-rtab=month]'); await p.waitForTimeout(150);
   ok((await p.textContent('main')).includes('By vehicle'), 'monthly report missing');
   return p;
@@ -235,7 +236,10 @@ await test('route list import (admin) and monthly Excel', async () => {
   const p = await open(WEB); await go(p, 'routes');
   await p.click('[data-rdcopy]'); await p.waitForTimeout(150);
   ok(await p.locator('input.rdp[data-r="R3"]').inputValue() === '10002' && await p.locator('input.rdp[data-r="R6"]').inputValue() === '10006', 'fill did not use previous day and regular vehicle');
+  await p.selectOption('select[data-rdepset="rt0"]', 'South'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => window.__DB.routes.find(r => r.route_no === 'R1').depot === 'South'), 'admin depot change not saved');
   await p.click('[data-rtab=list]');
+  ok(await p.evaluate(() => !document.getElementById('dlg').open), 'depot select opened the route form');
   await p.setInputFiles('#rtIn', f); await p.waitForTimeout(500);
   ok((await p.textContent('#frm')).includes('1 new, 1 changed'), 'import preview wrong: ' + (await p.textContent('#frm')).slice(0, 200));
   await p.click('[data-rtapply]'); await p.waitForTimeout(250);
