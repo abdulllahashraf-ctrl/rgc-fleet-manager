@@ -255,7 +255,7 @@ await test('vehicle handover: own depot only, damage marks and photos saved', as
   const box = await p.locator('#hdiag svg').boundingBox(); await p.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.2);
   await p.locator('#hdmg [data-dn]').first().fill('Rear shutter dent');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-  await p.setInputFiles('#hphin', { name: 'a.png', mimeType: 'image/png', buffer: png }); await p.waitForTimeout(400);
+  await p.setInputFiles('#hphin', { name: 'a.png', mimeType: 'image/png', buffer: png }); await p.waitForFunction(() => (document.getElementById('hphc') || {}).textContent?.startsWith('1 /'), null, { timeout: 10000 }).catch(() => {});
   ok((await p.textContent('#hphc')).startsWith('1 /'), 'photo not added');
   await p.click('#frm button[type=submit]'); await p.waitForTimeout(400);
   const h = await p.evaluate(() => window.__DB.handovers.find(x => x.plate === '10001'));
@@ -309,7 +309,7 @@ await test('mobile: route day sheet with duplicate check, and a handover with da
   await p.locator('#mdiag svg').scrollIntoViewIfNeeded(); const box = await p.locator('#mdiag svg').boundingBox(); await p.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.7);
   await p.locator('#mdmg [data-dn]').first().fill('Rear bumper');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-  await p.setInputFiles('#mgal', { name: 'b.png', mimeType: 'image/png', buffer: png }); await p.waitForTimeout(400);
+  await p.setInputFiles('#mgal', { name: 'b.png', mimeType: 'image/png', buffer: png }); await p.waitForFunction(() => /^1 \//.test((document.querySelector('#mph .note') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
   await p.click('#fhand [type=submit]'); await p.waitForTimeout(400);
   const h = await p.evaluate(() => window.__DB.handovers.find(x => x.plate === '10004'));
   ok(h && h.damages.length === 1 && h.photos.length === 1 && h.route_no === 'R2' && h.to_sap === 'S9', 'mobile handover not saved: ' + JSON.stringify(h));
