@@ -26,7 +26,7 @@ export function seed() {
     documents: [{ id: 'd1', plate: '10006', doc_type: 'RTA permit', expiry: addDays(5) }],
     tyres: [], tyre_events: [],
     odometer: [{ id: 'o1', plate: '10001', month: prevMon, start_km: 90000, end_km: 95000, litres: 1200, fuel_cost: 3600 }],
-    routes: [['R1', 'North', 1], ['R2', 'North', 1], ['R3', 'South', 1], ['R4', 'South', 1], ['R5', 'East', 2], ['R6', 'East', 1]].map(([n, d, m], i) => ({ id: 'rt' + i, route_no: n, depot: d, name: 'Area ' + n, asm: 'ASM ' + d, max_vehicles: m, active: true, sort: i + 1 })),
+    routes: [['R1', 'North', 1], ['R2', 'North', 1], ['R3', 'South', 1], ['R4', 'South', 1], ['R5', 'East', 2], ['R6', 'East', 1]].map(([n, d, m], i) => ({ id: 'rt' + i, route_no: n, depot: d, name: 'Area ' + n, asm: 'ASM ' + d, max_vehicles: m, active: true, sort: i + 1, default_plate: n === 'R6' ? '10006' : null })),
     route_days: [{ id: 'rd1', date: addDays(-1), route_no: 'R1', plate: '10001' }, { id: 'rd2', date: addDays(-1), route_no: 'R2', plate: '10004' }, { id: 'rd3', date: addDays(-1), route_no: 'R3', plate: '10002' }],
     handovers: [{ id: 'h1', date: addDays(-2), plate: '10002', depot: 'South', to_name: 'Driver S', damages: [], photos: [] }],
     change_log: []

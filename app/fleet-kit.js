@@ -67,16 +67,33 @@
   }
 
   // Route list from an Excel sheet (array of rows). Finds the header row and the columns by name.
-  function parseRouteSheet(aoa) {
+  // Depot names as written in the route master ("SB-AL MULLA", "ABUDHABI") -> the fleet list's names ("Al Mulla", "Abu Dhabi").
+  function normDepot(s, known) {
+    const raw = String(s ?? '').trim().replace(/^SB\s*-\s*/i, ''), key = raw.toUpperCase().replace(/[^A-Z]/g, '');
+    if (!key) return null;
+    for (const k of known || []) if (String(k).toUpperCase().replace(/[^A-Z]/g, '') === key) return k;
+    if (key === 'BADAZAYED') return 'Bada Zayed';
+    return raw.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/\bDip\b/, 'DIP').replace(/\bHo\b/, 'HO');
+  }
+  // "DUB64232N" / "AD28190-1" / "64232" -> the fleet plate with the same number.
+  function plateFrom(code, vehicles) {
+    const s = String(code ?? '').trim(); if (!s) return null;
+    const m = s.match(/(\d{3,6})/), n = m ? m[1] : s;
+    const v = (vehicles || []).find(x => String(x.plate).replace(/\D/g, '') === n);
+    return v ? v.plate : n;
+  }
+  function parseRouteSheet(aoa, opts) {
+    opts = opts || {};
     const rows = (aoa || []).map(r => (r || []).map(c => String(c ?? '').trim()));
     let hi = rows.findIndex(r => r.filter(Boolean).length >= 2 && r.some(c => /route/i.test(c)));
     if (hi < 0) hi = rows.findIndex(r => r.some(c => /route/i.test(c)));
     if (hi < 0) return { routes: [], warnings: ['No column with "Route" in its heading was found.'] };
     const h = rows[hi].map(c => c.toLowerCase());
     const find = (...res) => h.findIndex(c => res.some(re => re.test(c)));
-    let ci = find(/route\s*(no|num|#|code|id)/, /^route$/); if (ci < 0) ci = find(/route/);
-    const di = find(/depot/, /location/, /branch/, /emirate/), ni = find(/name/, /area/, /description/, /desc/);
-    const ai = find(/\basm\b/, /manager/), mi = find(/vehicles?\s*(allowed|per|count|no)?$/, /max/, /no\.?\s*of\s*(vehicles|trucks)/, /trucks?/);
+    let ci = find(/route[\s_]*(no|num|#|code|id)/, /^route$/); if (ci < 0) ci = find(/route/);
+    const di = find(/depot/, /location/, /branch/, /emirate/), ni = find(/mcu/, /name/, /area/, /description/, /desc/);
+    const pi = find(/vehicle[\s_]*(code|no|number)/, /regular/, /default/, /^plate/);
+    const ai = find(/\basm\b/, /manager/), mi = h.findIndex((c, i) => i !== pi && [/^vehicles?$/, /vehicles?\s*(allowed|per\s*route|count)/, /max/, /no\.?\s*of\s*(vehicles|trucks)/, /^trucks?$/].some(re => re.test(c)));
     const routes = [], seen = new Set(), warnings = [];
     for (let i = hi + 1; i < rows.length; i++) {
       const r = rows[i], no = (r[ci] || '').replace(/\.0$/, '');
@@ -84,7 +101,7 @@
       if (seen.has(no)) { warnings.push(`Route ${no} is listed twice; the first row is used.`); continue; }
       seen.add(no);
       const mv = mi >= 0 ? parseInt(r[mi], 10) : NaN;
-      routes.push({ route_no: no, depot: di >= 0 ? r[di] || null : null, name: ni >= 0 ? r[ni] || null : null, asm: ai >= 0 ? r[ai] || null : null, max_vehicles: mv >= 1 && mv <= 5 ? mv : 1, sort: routes.length + 1 });
+      routes.push({ route_no: no, depot: di >= 0 ? normDepot(r[di], opts.depots) : null, name: ni >= 0 ? r[ni] || null : null, asm: ai >= 0 ? r[ai] || null : null, max_vehicles: mv >= 1 && mv <= 5 ? mv : 1, default_plate: pi >= 0 ? plateFrom(r[pi], opts.vehicles) : null, sort: routes.length + 1 });
     }
     if (di < 0) warnings.push('No Depot column found, so routes have no depot. Coordinators limited to their depots will not be able to edit them.');
     return { routes, warnings };
@@ -166,7 +183,7 @@
       <p style="color:#666;font-size:10px;margin-top:14px">Entered by ${esc(h.entered_by || '')}</p></body></html>`;
   }
 
-  const api = { up, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
+  const api = { up, normDepot, plateFrom, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
   g.FleetKit = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

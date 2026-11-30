@@ -232,7 +232,10 @@ await test('route list import (admin) and monthly Excel', async () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Route list'], ['Route No', 'Depot', 'Area', 'ASM', 'Vehicles'], ['R1', 'North', 'Area R1 new', 'ASM North', 1], ['R7', 'East', 'Area R7', 'ASM East', 2]]), 'Routes');
   const f = path.join(tmpdir(), 'routes-test.xlsx'); XLSX.writeFile(wb, f);
-  const p = await open(WEB); await go(p, 'routes'); await p.click('[data-rtab=list]');
+  const p = await open(WEB); await go(p, 'routes');
+  await p.click('[data-rdcopy]'); await p.waitForTimeout(150);
+  ok(await p.locator('input.rdp[data-r="R3"]').inputValue() === '10002' && await p.locator('input.rdp[data-r="R6"]').inputValue() === '10006', 'fill did not use previous day and regular vehicle');
+  await p.click('[data-rtab=list]');
   await p.setInputFiles('#rtIn', f); await p.waitForTimeout(500);
   ok((await p.textContent('#frm')).includes('1 new, 1 changed'), 'import preview wrong: ' + (await p.textContent('#frm')).slice(0, 200));
   await p.click('[data-rtapply]'); await p.waitForTimeout(250);

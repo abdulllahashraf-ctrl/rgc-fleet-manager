@@ -137,7 +137,7 @@ const REG_CATS=new Set(['Permit','Vehicle Renewal','Vehicle Passing','Vehicle Tr
 const TYRE_CATS=new Set(['Tire Purchase','Tire Puncture','Tire Services']);
 const PAYTYPES=['Petty cash','Company card'];
 const SCH={
- routes:{one:'route',f:[['route_no','Route no.',null,1],['depot','Depot','depotsel'],['name','Route name / area'],['asm','ASM'],['max_vehicles','Vehicles on this route','num'],['sort','Order in the list','num']]},
+ routes:{one:'route',f:[['route_no','Route no.',null,1],['depot','Depot','depotsel'],['name','Route name / area'],['asm','ASM'],['default_plate','Regular vehicle','plate'],['max_vehicles','Vehicles on this route','num'],['sort','Order in the list','num']]},
  handovers:{one:'vehicle handover',f:[['plate','Vehicle no.','hplate',1],['date','Date','date',1],['depot','Depot (from the vehicle)','ro'],['odo','Odometer, km','num'],['route_no','Route','route'],['fuel_level','Fuel level',['Full','3/4','1/2','1/4','Reserve']],['from_name','Handed over by (name)'],['from_sap','Handed over by, SAP code'],['to_name','Taken over by (name)',null,1],['to_sap','Taken over by, SAP code'],['condition','Overall condition',['Good','Fair','Damaged']],['remarks','Condition remarks','area'],['damages','Damage on the vehicle','damages'],['photos','Photos','photos']]},
  odometer:{one:'odometer reading',f:[['plate','Plate no.','plate',1],['month','Month',null,1],['start_km','Start of month, km','num'],['end_km','End of month, km','num'],['litres','Fuel litres (if no fuel bills)','num'],['fuel_cost','Fuel cost, AED (if no fuel bills)','num'],['notes','Notes']]},
  repairs:{one:'workshop entry',f:[['plate','Plate no.','plate',1],['in_at','Date and time in','datetime',1],['workshop','Workshop','ws'],['complaint','Complaint / work description','area'],['promised_date','Promised delivery date (leave blank if TBC)','date'],['ideal_days','Ideal days (company standard)','num'],['remarks','Status remarks (e.g. Parts pending, Pending approval)'],['odo','Odometer, km','num']]},
@@ -1070,13 +1070,13 @@ function vRouteDay(){
  const editable=rs.filter(r=>depAllowed(r.depot)),covered=rs.filter(r=>curFor(date,r).some(Boolean)).length,dirty=rs.filter(r=>routeChanged(date,r)).length;
  const fleetPl=S.vehicles.filter(v=>v.status!=='Sold');
  return `<div class="bar"><label style="display:flex;gap:8px;align-items:center">Date <input id="rdate" type="date" value="${esc(date)}" max="${today()}" style="width:auto"></label>
- ${readOnly||!editable.length?'':`<button type="button" data-rdcopy>Copy previous day</button><button type="button" class="pri" data-rdsave id="rdsave">Save day sheet</button>`}</div>
+ ${readOnly||!editable.length?'':`<button type="button" data-rdcopy>Fill from previous day</button><button type="button" class="pri" data-rdsave id="rdsave">Save day sheet</button>`}</div>
  <p class="sub" id="rdsum" style="margin:6px 0 12px">${rdSummary(rs,date,iss,dirty,covered)}</p>
  ${editable.length<rs.length?`<p class="note">You can edit ${editable.length?'only the routes of your depots ('+esc(myDeps().join(', '))+')':'none of these routes'}; the others are shown for checking duplicates.</p>`:''}
  <datalist id="rplates">${fleetPl.map(v=>`<option value="${esc(v.plate)}">${esc([v.depot,v.status!=='Active'?v.status:''].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
  ${rs.length?`<div class="scroll"><table class="stack" id="rdtab"><thead><tr><th>Route</th><th>Depot</th><th>Area / ASM</th><th>Vehicle</th><th>Check</th></tr></thead><tbody>${rs.map(r=>{const st=rdStatus(iss,date,r),ed=!readOnly&&depAllowed(r.depot);
   return `<tr data-rrow="${esc(r.route_no)}"><td class="b">${esc(r.route_no)}${(r.max_vehicles||1)>1?` <span class="pill">${r.max_vehicles} vehicles</span>`:''}</td><td>${esc(r.depot||'')}</td><td>${esc([r.name,r.asm].filter(Boolean).join(' · '))}</td>
-  <td><div style="display:flex;gap:6px;flex-wrap:wrap">${curFor(date,r).map((p,i)=>`<input class="rdp" data-r="${esc(r.route_no)}" data-i="${i}" list="rplates" value="${esc(p)}" placeholder="Vehicle no." autocomplete="off" inputmode="numeric" aria-label="Vehicle on route ${esc(r.route_no)}" style="width:9em;min-height:38px" ${ed?'':'disabled'}>`).join('')}</div></td>
+  <td><div style="display:flex;gap:6px;flex-wrap:wrap">${curFor(date,r).map((p,i)=>`<input class="rdp" data-r="${esc(r.route_no)}" data-i="${i}" list="rplates" value="${esc(p)}" placeholder="${esc(i===0&&r.default_plate?'Usual '+r.default_plate:'Vehicle no.')}" autocomplete="off" inputmode="numeric" aria-label="Vehicle on route ${esc(r.route_no)}" style="width:9em;min-height:38px" ${ed?'':'disabled'}>`).join('')}</div></td>
   <td data-rst="${esc(r.route_no)}" class="${st.lvl==='hot'?'due hot':st.lvl==='mute'?'note':''}">${st.lvl==='warn'?`<span class="pill">${esc(st.t)}</span>`:esc(st.t)}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No routes for this depot.</div>'}`;
 }
 function rdSummary(rs,date,iss,dirty,covered){
@@ -1107,11 +1107,12 @@ async function rdSave(btn){
 }
 function rdCopy(){
  const date=RQ.date,prev=[...new Set(S.route_days.map(x=>x.date).filter(d=>d<date))].sort().pop();
- if(!prev){toast('No earlier day sheet to copy from.');return}
- const d=RDRAFT[date]=RDRAFT[date]||{},used=new Set(dayEntries(date).map(e=>FK.up(e.plate)));let n=0;
+ const d=RDRAFT[date]=RDRAFT[date]||{},used=new Set(dayEntries(date).map(e=>FK.up(e.plate)));let n=0,nr=0;
  for(const r of activeRoutes().filter(r=>(!RQ.dep||r.depot===RQ.dep)&&depAllowed(r.depot))){if(curFor(date,r).some(Boolean))continue;
-  const ps=savedFor(prev,r.route_no).filter(p=>!used.has(p));if(!ps.length)continue;ps.forEach(p=>used.add(p));d[r.route_no]=ps;n++}
- render();toast(n?`Filled ${n} route${n>1?'s':''} from ${fd(prev)}. Check, then Save.`:`Nothing to copy from ${fd(prev)}.`);
+  let ps=prev?savedFor(prev,r.route_no).filter(p=>!used.has(p)):[];
+  if(!ps.length&&r.default_plate&&vByPlate(r.default_plate)&&!used.has(FK.up(r.default_plate))){ps=[FK.up(r.default_plate)];nr++}
+  if(!ps.length)continue;ps.forEach(p=>used.add(p));d[r.route_no]=ps;n++}
+ render();toast(n?`Filled ${n} route${n>1?'s':''}${prev&&n>nr?' from '+fd(prev):''}${nr?` (${nr} with the regular vehicle)`:''}. Check, then Save.`:'Nothing to fill.');
 }
 function routeDaysMonth(m){
  if(m+'-01'>=RD_FROM)return S.route_days.filter(x=>String(x.date).startsWith(m));
@@ -1136,22 +1137,22 @@ function vRouteList(){
  const rs=S.routes.slice().sort(FK.routeSort).filter(r=>!RQ.dep||r.depot===RQ.dep);
  return `<div class="bar"><span class="sub" style="margin:0">${rs.length} route${rs.length===1?'':'s'}${RQ.dep?' in '+esc(RQ.dep):''} · fixed list${ADMIN?'':' (only admins can change it)'}</span><span style="flex:1"></span>
  ${ADMIN&&!readOnly?'<button type="button" data-rtimp>Import Excel</button><button type="button" class="pri" data-add="routes">Add route</button>':''}</div>
- ${ADMIN?'<p class="note">Excel columns: Route no., Depot, Route name / area, ASM, Vehicles (2 for a route that runs two vehicles). Existing routes are updated by route number; routes missing from the file are kept.</p>':''}
- ${rs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Route</th><th>Depot</th><th>Route name / area</th><th>ASM</th><th class="n">Vehicles</th></tr></thead><tbody>${rs.map(r=>`<tr ${ADMIN?`data-open="routes" data-id="${esc(r.id)}" tabindex="0"`:''}><td class="b">${esc(r.route_no)}</td><td>${esc(r.depot||'')}</td><td>${esc(r.name||'')}</td><td>${esc(r.asm||'')}</td><td class="n">${r.max_vehicles||1}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No routes yet.</div>'}`;
+ ${ADMIN?'<p class="note">Excel columns: Route code, Depot, MCU / route name, Vehicle code (regular vehicle), and optionally ASM and Vehicles (2 for a route that runs two vehicles). Existing routes are updated by route number; routes missing from the file are kept.</p>':''}
+ ${rs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Route</th><th>Depot</th><th>Route name / area</th><th>Regular vehicle</th><th class="n">Vehicles</th></tr></thead><tbody>${rs.map(r=>`<tr ${ADMIN?`data-open="routes" data-id="${esc(r.id)}" tabindex="0"`:''}><td class="b">${esc(r.route_no)}</td><td>${esc(r.depot||'')}</td><td>${esc(r.name||'')}</td><td>${esc(r.default_plate||'')}</td><td class="n">${r.max_vehicles||1}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No routes yet.</div>'}`;
 }
 async function importRoutes(file){
  let X;try{X=await loadXlsx()}catch(_){toast('Could not load the Excel reader.');return}
  const wb=X.read(await file.arrayBuffer(),{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];
- const {routes,warnings}=FK.parseRouteSheet(X.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}));
+ const {routes,warnings}=FK.parseRouteSheet(X.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}),{depots:[...new Set([...DEPOTS,...S.vehicles.map(v=>v.depot)].filter(Boolean))],vehicles:S.vehicles});
  if(!routes.length){toast(warnings[0]||'No routes found in that file.');return}
  const byNo=new Map(S.routes.map(r=>[String(r.route_no),r]));
- const add=routes.filter(r=>!byNo.has(r.route_no)),upd=routes.filter(r=>{const o=byNo.get(r.route_no);return o&&['depot','name','asm','max_vehicles','sort'].some(k=>String(o[k]??'')!==String(r[k]??''))});
+ const add=routes.filter(r=>!byNo.has(r.route_no)),upd=routes.filter(r=>{const o=byNo.get(r.route_no);return o&&['depot','name','asm','max_vehicles','sort','default_plate'].some(k=>String(o[k]??'')!==String(r[k]??''))});
  const keep=S.routes.filter(r=>!routes.some(x=>x.route_no===String(r.route_no)));
  RTPLAN={add,upd};
  $('frm').innerHTML=`<div class="dh"><h2 style="margin:0">Import route list</h2><button type="button" data-close>Close</button></div><div style="padding:0 20px">
  <p><b>${routes.length}</b> routes in <b>${esc(file.name)}</b>: ${add.length} new, ${upd.length} changed, ${routes.length-add.length-upd.length} unchanged.${keep.length?` ${keep.length} existing route(s) are not in the file and will be kept.`:''}</p>
  ${warnings.length?`<ul class="note">${warnings.slice(0,8).map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}
- <div class="scroll" style="max-height:40vh"><table><thead><tr><th>Route</th><th>Depot</th><th>Name / area</th><th>ASM</th><th class="n">Vehicles</th></tr></thead><tbody>${routes.slice(0,200).map(r=>`<tr><td class="b">${esc(r.route_no)}${byNo.has(r.route_no)?'':' <span class="pill ok">new</span>'}</td><td>${esc(r.depot||'')}</td><td>${esc(r.name||'')}</td><td>${esc(r.asm||'')}</td><td class="n">${r.max_vehicles}</td></tr>`).join('')}</tbody></table></div></div>
+ <div class="scroll" style="max-height:40vh"><table><thead><tr><th>Route</th><th>Depot</th><th>Name / area</th><th>Regular vehicle</th><th class="n">Vehicles</th></tr></thead><tbody>${routes.slice(0,200).map(r=>`<tr><td class="b">${esc(r.route_no)}${byNo.has(r.route_no)?'':' <span class="pill ok">new</span>'}</td><td>${esc(r.depot||'')}</td><td>${esc(r.name||'')}</td><td>${esc(r.default_plate||'')}${r.default_plate&&!vByPlate(r.default_plate)?' <span class="pill">not in fleet list</span>':''}</td><td class="n">${r.max_vehicles}</td></tr>`).join('')}</tbody></table></div></div>
  <div class="df"><span></span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="button" class="pri" data-rtapply ${add.length+upd.length?'':'disabled'}>Save ${add.length+upd.length} route${add.length+upd.length===1?'':'s'}</button></span></div>`;
  $('dlg').showModal();
 }

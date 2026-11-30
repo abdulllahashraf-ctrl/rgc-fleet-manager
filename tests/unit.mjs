@@ -80,6 +80,8 @@ const RS = globalThis.RepairSync;
   const pr = FK.parseRouteSheet([['Fleet routes'], ['S.No', 'Route Number', 'Depot', 'Route Name', 'ASM', 'No. of Vehicles'], [1, '101', 'Sharjah', 'Rolla', 'Ali', ''], [2, '102', 'Abu Dhabi', 'Mussafah', 'Omar', 2], [3, '101', 'x', '', '', ''], [4, '', '', '', '', '']]);
   assert.deepEqual(pr.routes.map(r => [r.route_no, r.depot, r.name, r.asm, r.max_vehicles]), [['101', 'Sharjah', 'Rolla', 'Ali', 1], ['102', 'Abu Dhabi', 'Mussafah', 'Omar', 2]]);
   assert.equal(pr.warnings.length, 1);
+  const pm = FK.parseRouteSheet([['SL NO', 'Vehicle_Code', 'Depot', 'Coordinator', 'Route_Code', 'MCU_Name', '1', '2'], ['1', 'DUB64232N', 'SB-AL MULLA', 'A', 'CDX410', 'Al Mulla - WH', '', ''], ['2', 'AD28190-1', 'ABUDHABI', 'B', 'AD041', 'Abu Dhabi WH-DTH', '', ''], ['3', 'AD74379-5', 'SB-BADAZAYED', 'B', 'RW576', 'Bada Zayed - WH', '', '']], { depots: ['Al Mulla', 'Abu Dhabi', 'DIP'], vehicles: [{ plate: '64232' }, { plate: 'J 28190' }] });
+  assert.deepEqual(pm.routes.map(r => [r.route_no, r.depot, r.name, r.default_plate, r.max_vehicles]), [['CDX410', 'Al Mulla', 'Al Mulla - WH', '64232', 1], ['AD041', 'Abu Dhabi', 'Abu Dhabi WH-DTH', 'J 28190', 1], ['RW576', 'Bada Zayed', 'Bada Zayed - WH', '74379', 1]]);
   assert.ok(FK.truckSvg([{ x: 10, y: 10 }]).includes('data-mk="0"'));
   assert.ok(FK.handoverHtml({ plate: '11', date: '2026-12-01', damages: [{ x: 1, y: 1, type: 'Dent', note: '<b>x</b>' }], photos: [] }, {}, {}).includes('&lt;b&gt;x'));
   console.log('  ✓ Route availability and handover helpers');

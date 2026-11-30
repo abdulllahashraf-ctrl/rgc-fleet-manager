@@ -289,8 +289,8 @@ function vRoutes(){
  <p class="sub" id="msum" style="margin:10px 0">${mSummary(date)}</p>
  <datalist id="mrpl">${fleet().map(v=>`<option value="${esc(v.plate)}">${esc(v.depot||'')}</option>`).join('')}</datalist>
  <div class="list">${rs.map(r=>{const st=mStatus(iss,date,r),ok=depOk(r.depot);return `<div class="item" style="cursor:default;flex-wrap:wrap"><span class="m"><span class="t">${esc(r.route_no)}</span> <span class="lbl">${esc(r.depot||'')}</span><span class="s" style="display:block">${esc([r.name,r.asm].filter(Boolean).join(' · '))}</span><span class="s ${st.l==='hot'?'hot':''}" data-mst="${esc(r.route_no)}" style="display:block;white-space:normal">${esc(st.t)}</span></span>
-  <span style="display:flex;gap:6px;flex-direction:column">${curFor(date,r).map((p,i)=>`<input class="mrp" data-r="${esc(r.route_no)}" data-i="${i}" list="mrpl" value="${esc(p)}" placeholder="Vehicle no." inputmode="numeric" autocomplete="off" aria-label="Vehicle on route ${esc(r.route_no)}" style="width:8.5em" ${ok?'':'disabled'}>`).join('')}</span></div>`}).join('')}</div>
- ${ed?`<div class="acts" style="position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--bg);padding:8px 0"><button class="b" data-mcopy>Copy previous day</button><button class="b pri" data-msave>Save day sheet</button></div>`:'<p class="note">These routes are not in your depots, so they are read-only.</p>'}`;
+  <span style="display:flex;gap:6px;flex-direction:column">${curFor(date,r).map((p,i)=>`<input class="mrp" data-r="${esc(r.route_no)}" data-i="${i}" list="mrpl" value="${esc(p)}" placeholder="${esc(i===0&&r.default_plate?'Usual '+r.default_plate:'Vehicle no.')}" inputmode="numeric" autocomplete="off" aria-label="Vehicle on route ${esc(r.route_no)}" style="width:8.5em" ${ok?'':'disabled'}>`).join('')}</span></div>`}).join('')}</div>
+ ${ed?`<div class="acts" style="position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--bg);padding:8px 0"><button class="b" data-mcopy>Fill from previous day</button><button class="b pri" data-msave>Save day sheet</button></div>`:'<p class="note">These routes are not in your depots, so they are read-only.</p>'}`;
 }
 function mrApply(){const date=RV.date,d=RDR[date]=RDR[date]||{};
  document.querySelectorAll('input.mrp').forEach(i=>{const r=S.routes.find(x=>String(x.route_no)===i.dataset.r);if(!r)return;const a=d[r.route_no]=d[r.route_no]||curFor(date,r);a[+i.dataset.i]=FK.up(i.value)});
@@ -304,10 +304,12 @@ async function mrSave(btn){mrApply();const date=RV.date,rs=shownR().filter(r=>de
  btn.disabled=true;const {error}=await sb.rpc('set_route_day',{p_date:date,p_rows:rows});btn.disabled=false;
  if(error){toast(error.message.replace(/^.*?Duplicate:/,'Duplicate:'));return}
  const {data}=await sb.from('route_days').select('*').eq('date',date);S.route_days=S.route_days.filter(x=>x.date!==date).concat(data||[]);delete RDR[date];render();toast(`Saved ${rs.length} route${rs.length>1?'s':''}.`)}
-function mrCopy(){mrApply();const date=RV.date,prev=[...new Set(S.route_days.map(x=>x.date).filter(d=>d<date))].sort().pop();if(!prev){toast('No earlier day to copy.');return}
+function mrCopy(){mrApply();const date=RV.date,prev=[...new Set(S.route_days.map(x=>x.date).filter(d=>d<date))].sort().pop();
  const d=RDR[date]=RDR[date]||{},used=new Set(dayEntries(date).map(e=>e.plate));let n=0;
- for(const r of shownR().filter(r=>depOk(r.depot))){if(curFor(date,r).some(Boolean))continue;const ps=savedFor(prev,r.route_no).filter(p=>!used.has(p));if(!ps.length)continue;ps.forEach(p=>used.add(p));d[r.route_no]=ps;n++}
- render();toast(n?`Filled ${n} routes from ${fds(prev)}. Check, then Save.`:'Nothing to copy.')}
+ for(const r of shownR().filter(r=>depOk(r.depot))){if(curFor(date,r).some(Boolean))continue;let ps=prev?savedFor(prev,r.route_no).filter(p=>!used.has(p)):[];
+  if(!ps.length&&r.default_plate&&vBy(r.default_plate)&&!used.has(FK.up(r.default_plate)))ps=[FK.up(r.default_plate)];
+  if(!ps.length)continue;ps.forEach(p=>used.add(p));d[r.route_no]=ps;n++}
+ render();toast(n?`Filled ${n} routes. Check, then Save.`:'Nothing to fill.')}
 function vRouteMonth(){
  const m=RV.month,rs=S.routes.filter(r=>!RV.dep||r.depot===RV.dep),keep=new Set(rs.map(r=>String(r.route_no)));
  const old=m+'-01'<RD_FROM,rep=old?null:FK.monthReport(S.route_days.filter(d=>keep.has(String(d.route_no))),rs,m);
