@@ -72,7 +72,7 @@
     const raw = String(s ?? '').trim().replace(/^SB\s*-\s*/i, ''), key = raw.toUpperCase().replace(/[^A-Z]/g, '');
     if (!key) return null;
     for (const k of known || []) if (String(k).toUpperCase().replace(/[^A-Z]/g, '') === key) return k;
-    if (key === 'BADAZAYED') return 'Bada Zayed';
+    if (key === 'BADAZAYED') return (known || []).find(k => /^ruwais$/i.test(k)) || 'Ruwais'; // Bada Zayed is a warehouse of the Ruwais depot
     return raw.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/\bDip\b/, 'DIP').replace(/\bHo\b/, 'HO');
   }
   // "DUB64232N" / "AD28190-1" / "64232" -> the fleet plate with the same number.
