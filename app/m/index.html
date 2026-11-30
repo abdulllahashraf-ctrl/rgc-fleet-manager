@@ -148,8 +148,7 @@ function etaInfo(r){const h=Array.isArray(r.eta_history)?r.eta_history:[];const 
 const CATS_TYRE=new Set(['Tire Purchase','Tire Puncture','Tire Services']),CATS_REG=new Set(['Permit','Vehicle Renewal','Vehicle Passing','Vehicle Transfer','Vehicle Cancellation']);
 const inMon=(r,m)=>String(r.date||'').startsWith(m);
 function alloc(r,m){const a=num(r.amount),n=num(r.spread_months);if(!r.date||!a)return 0;if(n<=1)return inMon(r,m)?a:0;
- const st=new Date(r.date+'T00:00:00Z'),en=new Date(st);en.setUTCMonth(en.getUTCMonth()+n);const ms=new Date(m+'-01T00:00:00Z'),me=new Date(ms);me.setUTCMonth(me.getUTCMonth()+1);
- return a*Math.max(0,Math.min(en,me)-Math.max(st,ms))/(en-st)}
+ const mi=x=>{const[y,mm]=String(x).slice(0,7).split('-').map(Number);return y*12+mm-1},k=mi(m)-mi(r.date);return k>=0&&k<n?a/n:0;}
 function costOf(plate,m){
  const P=String(plate).toUpperCase(),is=x=>String(x.plate).toUpperCase()===P,o={work:0,tyres:0,fuel:0,exp:0,reg:0,fines:0};
  for(const r of S.jobs)if(is(r)&&inMon(r,m))o.work+=num(r.cost);

@@ -313,9 +313,8 @@ const finesCost=f=>f.status!=='Recovered from driver'&&f.status!=='Disputed'?num
 function alloc(r,m){
  const a=num(r.amount),n=num(r.spread_months);if(!r.date||!a)return 0;
  if(n<=1)return inMon(r,m)?a:0;
- const st=new Date(r.date+'T00:00:00Z'),en=new Date(st);en.setUTCMonth(en.getUTCMonth()+n);
- const ms=new Date(m+'-01T00:00:00Z'),me=new Date(ms);me.setUTCMonth(me.getUTCMonth()+1);
- const ov=Math.max(0,Math.min(en,me)-Math.max(st,ms));return a*ov/(en-st);
+  /* whole months: the bill month and the next n-1 months each get 1/n */
+ const mi=x=>{const[y,mm]=String(x).slice(0,7).split('-').map(Number);return y*12+mm-1},k=mi(m)-mi(r.date);return k>=0&&k<n?a/n:0;
 }
 function monthCosts(m){
  const P={},g=p=>{const k=(p||'').toUpperCase();return P[k]??={plate:p,depot:depotOf({plate:p}),work:0,tyres:0,fuel:0,exp:0,fines:0,permits:0}};

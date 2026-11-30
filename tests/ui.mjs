@@ -151,6 +151,8 @@ await test('monthly cost spreads a 12-month permit', async () => {
   await p.fill('#fmon', prevMon); await p.dispatchEvent('#fmon', 'change'); await p.waitForTimeout(150);
   const t = await p.textContent('main');
   ok(!t.includes('AED 1,200') , 'permit counted in full instead of spread');
+  const sp = await p.evaluate(() => { const r = { date: '2026-11-30', amount: 3500, spread_months: 12 }; return [alloc(r, '2026-10'), alloc(r, '2026-11'), alloc(r, '2027-10'), alloc(r, '2027-11')].map(x => Math.round(x * 100) / 100); });
+  ok(JSON.stringify(sp) === '[0,291.67,291.67,0]', 'permit dated end of month not spread by whole months: ' + sp);
   return p;
 });
 
