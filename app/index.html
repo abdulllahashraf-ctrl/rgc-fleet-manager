@@ -1065,13 +1065,6 @@ function vRoutes(){
  if(!S.routes.length&&RQ.tab!=='list')return head+`<div class="empty">No routes yet. ${ADMIN?'Load the route list on the <b>Route list</b> tab.':'Ask an admin to load the route list.'}</div>`;
  return head+(RQ.tab==='month'?vRouteMonth():RQ.tab==='list'?vRouteList():vRouteDay());
 }
-const routeDepots=()=>[...new Set([...DEPOTS,...S.vehicles.map(v=>v.depot),...S.routes.map(r=>r.depot)].filter(Boolean))].sort();
-function depCellR(r){if(!ADMIN||readOnly)return esc(r.depot||'');const ds=routeDepots();
- return `<select data-rdepset="${esc(r.id)}" aria-label="Depot of route ${esc(r.route_no)}" style="width:auto;min-height:36px;padding:4px 8px"><option value="">No depot</option>${ds.map(d=>`<option ${r.depot===d?'selected':''}>${esc(d)}</option>`).join('')}</select>`}
-async function setRouteDepot(el){const r=S.routes.find(x=>x.id===el.dataset.rdepset);if(!r||!ADMIN)return;const d=el.value||null;if((r.depot||null)===d)return;
- el.disabled=true;const {data,error}=await sb.from('routes').update({depot:d}).eq('id',r.id).select().single();el.disabled=false;
- if(error){toast('Could not change depot: '+error.message);el.value=r.depot||'';return}
- Object.assign(r,data||{depot:d});toast(`Route ${r.route_no} is now ${d||'without a depot'}.`);if(RQ.dep&&d!==RQ.dep)render()}
 function vRouteDay(){
  const date=RQ.date,rs=activeRoutes().filter(r=>!RQ.dep||r.depot===RQ.dep),iss=FK.routeIssues(dayEntries(date),S.routes,S.vehicles);
  const editable=rs.filter(r=>depAllowed(r.depot)),covered=rs.filter(r=>curFor(date,r).some(Boolean)).length,dirty=rs.filter(r=>routeChanged(date,r)).length;
@@ -1082,7 +1075,7 @@ function vRouteDay(){
  ${editable.length<rs.length?`<p class="note">You can edit ${editable.length?'only the routes of your depots ('+esc(myDeps().join(', '))+')':'none of these routes'}; the others are shown for checking duplicates.</p>`:''}
  <datalist id="rplates">${fleetPl.map(v=>`<option value="${esc(v.plate)}">${esc([v.depot,v.status!=='Active'?v.status:''].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
  ${rs.length?`<div class="scroll"><table class="stack" id="rdtab"><thead><tr><th>Route</th><th>Depot</th><th>Area / ASM</th><th>Vehicle</th><th>Check</th></tr></thead><tbody>${rs.map(r=>{const st=rdStatus(iss,date,r),ed=!readOnly&&depAllowed(r.depot);
-  return `<tr data-rrow="${esc(r.route_no)}"><td class="b">${esc(r.route_no)}${(r.max_vehicles||1)>1?` <span class="pill">${r.max_vehicles} vehicles</span>`:''}</td><td>${depCellR(r)}</td><td>${esc([r.name,r.asm].filter(Boolean).join(' · '))}</td>
+  return `<tr data-rrow="${esc(r.route_no)}"><td class="b">${esc(r.route_no)}${(r.max_vehicles||1)>1?` <span class="pill">${r.max_vehicles} vehicles</span>`:''}</td><td>${esc(r.depot||'')}</td><td>${esc([r.name,r.asm].filter(Boolean).join(' · '))}</td>
   <td><div style="display:flex;gap:6px;flex-wrap:wrap">${curFor(date,r).map((p,i)=>`<input class="rdp" data-r="${esc(r.route_no)}" data-i="${i}" list="rplates" value="${esc(p)}" placeholder="${esc(i===0&&r.default_plate?'Usual '+r.default_plate:'Vehicle no.')}" autocomplete="off" inputmode="numeric" aria-label="Vehicle on route ${esc(r.route_no)}" style="width:9em;min-height:38px" ${ed?'':'disabled'}>`).join('')}</div></td>
   <td data-rst="${esc(r.route_no)}" class="${st.lvl==='hot'?'due hot':st.lvl==='mute'?'note':''}">${st.lvl==='warn'?`<span class="pill">${esc(st.t)}</span>`:esc(st.t)}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No routes for this depot.</div>'}`;
 }
@@ -1145,7 +1138,7 @@ function vRouteList(){
  return `<div class="bar"><span class="sub" style="margin:0">${rs.length} route${rs.length===1?'':'s'}${RQ.dep?' in '+esc(RQ.dep):''} · fixed list${ADMIN?'':' (only admins can change it)'}</span><span style="flex:1"></span>
  ${ADMIN&&!readOnly?'<button type="button" data-rtimp>Import Excel</button><button type="button" class="pri" data-add="routes">Add route</button>':''}</div>
  ${ADMIN?'<p class="note">Excel columns: Route code, Depot, MCU / route name, Vehicle code (regular vehicle), and optionally ASM and Vehicles (2 for a route that runs two vehicles). Existing routes are updated by route number; routes missing from the file are kept.</p>':''}
- ${rs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Route</th><th>Depot</th><th>Route name / area</th><th>Regular vehicle</th><th class="n">Vehicles</th></tr></thead><tbody>${rs.map(r=>`<tr ${ADMIN?`data-open="routes" data-id="${esc(r.id)}" tabindex="0"`:''}><td class="b">${esc(r.route_no)}</td><td>${depCellR(r)}</td><td>${esc(r.name||'')}</td><td>${esc(r.default_plate||'')}</td><td class="n">${r.max_vehicles||1}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No routes yet.</div>'}`;
+ ${rs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Route</th><th>Depot</th><th>Route name / area</th><th>Regular vehicle</th><th class="n">Vehicles</th></tr></thead><tbody>${rs.map(r=>`<tr ${ADMIN?`data-open="routes" data-id="${esc(r.id)}" tabindex="0"`:''}><td class="b">${esc(r.route_no)}</td><td>${esc(r.depot||'')}</td><td>${esc(r.name||'')}</td><td>${esc(r.default_plate||'')}</td><td class="n">${r.max_vehicles||1}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No routes yet.</div>'}`;
 }
 async function importRoutes(file){
  let X;try{X=await loadXlsx()}catch(_){toast('Could not load the Excel reader.');return}
@@ -1210,7 +1203,6 @@ async function hPrint(){const r=cur.rec;if(!r||!r.id)return;const w=window.open(
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
- if(e.target.closest('select'))return;
  const t=e.target.closest('button,[data-open]');if(!t)return;
  if(t.dataset.add!==undefined)openForm(t.dataset.add);
  else if(t.dataset.open){const r=S[t.dataset.open].find(x=>x.id===t.dataset.id);if(r)openForm(t.dataset.open,r)}
@@ -1286,7 +1278,6 @@ document.addEventListener('submit',async e=>{
  if(e.target.id==='sform'){e.preventDefault();const d=Math.max(1,Math.min(120,parseInt($('sdays').value)||30));
   const {error}=await sb.from('settings').update({reminder_days:d}).eq('id',1);if(error){toast('Could not save: '+error.message);return}SET.reminder_days=d;toast('Reminder window saved.')}
 });
-document.addEventListener('change',async e=>{if(e.target.dataset&&e.target.dataset.rdepset!==undefined)await setRouteDepot(e.target)});
 document.addEventListener('change',async e=>{const em=e.target.dataset&&e.target.dataset.tdep;if(!em||!ADMIN)return;
  const ds=[...document.querySelectorAll(`input[data-tdep="${CSS.escape(em)}"]:checked`)].map(i=>i.value);
  const {error}=await sb.from('team').update({depots:ds.length?ds:null}).eq('email',em);if(error){toast('Could not save depots: '+error.message);e.target.checked=!e.target.checked;return}
