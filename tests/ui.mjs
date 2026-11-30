@@ -230,7 +230,7 @@ await test('route day sheet: coordinator fills own depot, duplicates blocked, sw
 });
 await test('route list import (admin) and monthly Excel', async () => {
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Route list'], ['Route No', 'Depot', 'Area', 'ASM', 'Vehicles'], ['R1', 'North', 'Area R1 new', 'ASM North', 1], ['R7', 'East', 'Area R7', 'ASM East', 2]]), 'Routes');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Route list'], ['Route No', 'Depot', 'Vehicle code', 'Vehicles'], ['R1', 'North', 'DUB10007A', 1], ['R7', 'East', '', 2]]), 'Routes');
   const f = path.join(tmpdir(), 'routes-test.xlsx'); XLSX.writeFile(wb, f);
   const p = await open(WEB); await go(p, 'routes');
   await p.click('[data-rdcopy]'); await p.waitForTimeout(150);
@@ -240,7 +240,7 @@ await test('route list import (admin) and monthly Excel', async () => {
   ok((await p.textContent('#frm')).includes('1 new, 1 changed'), 'import preview wrong: ' + (await p.textContent('#frm')).slice(0, 200));
   await p.click('[data-rtapply]'); await p.waitForTimeout(250);
   ok(!(await p.evaluate(() => document.getElementById('dlg').open)), 'import dialog still open: ' + await p.textContent('#tmsg'));
-  ok(await p.evaluate(() => window.__DB.routes.length === 7 && window.__DB.routes.find(r => r.route_no === 'R1').name === 'Area R1 new' && window.__DB.routes.find(r => r.route_no === 'R7').max_vehicles === 2), 'routes not imported');
+  ok(await p.evaluate(() => window.__DB.routes.length === 7 && window.__DB.routes.find(r => r.route_no === 'R1').default_plate === '10007' && window.__DB.routes.find(r => r.route_no === 'R7').max_vehicles === 2), 'routes not imported');
   await p.click('[data-rtab=month]'); await p.waitForTimeout(150);
   if (XLSX_JS) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-rmxlsx]')]); ok((await d.suggestedFilename()).startsWith('romana-route-availability-'), 'route Excel name'); }
   return p;
