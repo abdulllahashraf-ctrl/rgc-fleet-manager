@@ -49,10 +49,10 @@
   // Excel sheets for the monthly report.
   function reportSheets(rep, vehicles) {
     const vm = new Map((vehicles || []).map(v => [up(v.plate), v]));
-    const a = [['Route no.', 'Depot', 'Route name / area', 'ASM', 'Vehicle', 'Vehicle depot', 'Days on route', 'Route days covered', 'Days in month']];
+    const a = [['Route no.', 'Depot', 'Vehicle', 'Vehicle depot', 'Days on route', 'Route days covered', 'Days in month']];
     for (const r of rep.routeRows) {
-      if (!r.vehicles.length) a.push([r.route.route_no, r.route.depot || '', r.route.name || '', r.route.asm || '', '', '', 0, 0, rep.dim]);
-      for (const x of r.vehicles) a.push([r.route.route_no, r.route.depot || '', r.route.name || '', r.route.asm || '', x.plate, (vm.get(x.plate) || {}).depot || '', x.days, r.covered, rep.dim]);
+      if (!r.vehicles.length) a.push([r.route.route_no, r.route.depot || '', '', '', 0, 0, rep.dim]);
+      for (const x of r.vehicles) a.push([r.route.route_no, r.route.depot || '', x.plate, (vm.get(x.plate) || {}).depot || '', x.days, r.covered, rep.dim]);
     }
     const b = [['Vehicle', 'Vehicle depot', 'Days on any route', 'Routes (days)']];
     for (const v of rep.vehRows) b.push([v.plate, (vm.get(v.plate) || {}).depot || '', v.days, Object.entries(v.routes).sort((p, q) => q[1] - p[1]).map(([r, n]) => `${r} (${n})`).join(', ')]);
