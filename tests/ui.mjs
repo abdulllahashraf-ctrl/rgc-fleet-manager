@@ -244,6 +244,7 @@ await test('route list import (admin) and monthly Excel', async () => {
   ok(!(await p.evaluate(() => document.getElementById('dlg').open)), 'import dialog still open: ' + await p.textContent('#tmsg'));
   ok(await p.evaluate(() => window.__DB.routes.length === 7 && window.__DB.routes.find(r => r.route_no === 'R1').default_plate === '10007' && window.__DB.routes.find(r => r.route_no === 'R7').max_vehicles === 2), 'routes not imported');
   await go(p, 'routes'); await p.click('[data-rtab=month]'); await p.waitForTimeout(150);
+  await p.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); const i = document.getElementById('rmon'); i.value = d.toISOString().slice(0, 7); i.dispatchEvent(new Event('change')); }); await p.waitForTimeout(150);
   if (XLSX_JS) { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-rmxlsx]')]); ok((await d.suggestedFilename()).startsWith('romana-route-availability-'), 'route Excel name'); }
   return p;
 });
@@ -298,6 +299,9 @@ await test('masters: password gate, add / rename / hide / delete, and selects us
   await p.click(`[data-mdel="${wid}"]`); await p.waitForTimeout(200);
   ok(!(await p.evaluate(() => window.__DB.master_items.some(m => m.name === 'West'))), 'unused depot not deleted');
   ok(await p.locator('[data-mdel="m1"]').isDisabled(), 'used depot can be deleted');
+  await go(p, 'm_vehicles'); await p.click('tr[data-open] >> nth=0'); await p.waitForTimeout(100);
+  ok(await p.locator('#frm [data-del]').count() === 0 && (await p.textContent('#frm')).includes('never deleted'), 'vehicle form still has Delete');
+  await p.click('#frm [data-close] >> nth=0');
   await p.click('[data-mclose]'); await p.waitForTimeout(100); ok(await p.locator('#mlock').count() === 1, 'Lock Masters did not lock');
   return p;
 });

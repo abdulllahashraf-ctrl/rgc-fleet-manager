@@ -34,6 +34,7 @@ The phone version is at `…/rgc-fleet-manager/m/` (also linked as **Mobile app*
 11. New query again, paste all of `supabase/13_routes_handovers.sql`, tap **Run** (route availability, vehicle handover / takeover, coordinator depots and the private `handover-photos` storage bucket).
 12. New query again, paste `supabase/14_route_defaults.sql`, tap **Run** (regular vehicle per route).
 13. New query again, paste all of `supabase/15_masters.sql`, tap **Run** (Masters: depots, permit types, expense categories and workshops; only admins change vehicles and master lists).
+14. New query again, paste `supabase/16_no_vehicle_delete.sql`, tap **Run** (vehicles can never be deleted; set them to Sold instead).
 
 All files are safe to run again; nothing is duplicated.
 

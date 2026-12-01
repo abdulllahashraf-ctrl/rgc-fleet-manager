@@ -137,4 +137,14 @@ do $$ begin
 end $$;
 reset role;
 
+-- vehicles can never be deleted through the API, not even by an admin
+set role authenticated;
+set request.jwt.claims = '{"email":"first@test.local"}';
+do $$ begin
+  begin delete from vehicles where plate = '30001'; raise exception 'admin deleted a vehicle';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$ begin assert exists (select 1 from vehicles where plate = '30001'), 'admin deleted a vehicle'; end $$;
+
 select 'All database rule tests passed.' as result;
