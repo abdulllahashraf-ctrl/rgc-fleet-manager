@@ -147,4 +147,13 @@ end $$;
 reset role;
 do $$ begin assert exists (select 1 from vehicles where plate = '30001'), 'admin deleted a vehicle'; end $$;
 
+-- photo storage membership check works from the user id alone (no email claim)
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000001', 'First@test.local') on conflict do nothing;
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
+do $$ begin assert public.is_member_uid(), 'member not recognised by user id'; end $$;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000009","role":"authenticated"}';
+do $$ begin assert not public.is_member_uid(), 'stranger recognised as member'; end $$;
+reset role;
+
 select 'All database rule tests passed.' as result;
