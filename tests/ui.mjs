@@ -12,6 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = pathToFileURL(path.join(root, 'app/index.html')).href;
 const MOB = pathToFileURL(path.join(root, 'app/m/index.html')).href;
 const MOCK = readFileSync(path.join(root, 'tests/mock-supabase.js'), 'utf8');
+let PPTX_JS = '', JSPDF_JS = ''; try { PPTX_JS = readFileSync(path.join(root, 'node_modules/pptxgenjs/dist/pptxgen.bundle.js'), 'utf8'); JSPDF_JS = readFileSync(path.join(root, 'node_modules/jspdf/dist/jspdf.umd.min.js'), 'utf8'); } catch {}
 let XLSX_JS = ''; try { XLSX_JS = readFileSync(path.join(root, 'node_modules/xlsx/dist/xlsx.full.min.js'), 'utf8'); } catch {}
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
@@ -26,6 +27,8 @@ async function open(url, { email = 'admin@test.local', width = 1366, height = 90
   await page.addInitScript(s => { window.__SEED = s; }, data || seed());
   await page.route('**/supabase.js', r => r.fulfill({ body: MOCK, contentType: 'application/javascript' }));
   await page.route('**/config.js', r => r.fulfill({ body: 'window.RGC_CONFIG={supabaseUrl:"https://test.local",supabaseKey:"test"}', contentType: 'application/javascript' }));
+  await page.route('**/pptxgen.bundle.js', r => PPTX_JS ? r.fulfill({ body: PPTX_JS, contentType: 'application/javascript' }) : r.continue());
+  await page.route('**/jspdf.umd.min.js', r => JSPDF_JS ? r.fulfill({ body: JSPDF_JS, contentType: 'application/javascript' }) : r.continue());
   await page.route('**/xlsx.full.min.js', r => XLSX_JS ? r.fulfill({ body: XLSX_JS, contentType: 'application/javascript' }) : r.continue());
   await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   await page.goto(url);
@@ -333,6 +336,17 @@ await test('fuel: Lootah and petty cash Excel import, duplicates skipped, mileag
   ok(pc && pc.mode === 'Petty cash' && pc.vendor === 'Emarat', 'petty cash bill wrong: ' + JSON.stringify(pc));
   ok((await p.textContent('main')).includes('Petty cash: 1 bill'), 'fuel totals by payment missing');
   await go(p, 'mileage'); ok((await p.textContent('main')).includes('Fuel check'), 'mileage fuel check missing');
+  return p;
+});
+await test('fleet KPIs: four monthly charts, PowerPoint and PDF export', async () => {
+  const p = await open(WEB); await go(p, 'kpi');
+  ok(await p.locator('.kgrid svg').count() === 4, 'four KPI charts expected');
+  const t = await p.textContent('main');
+  ok(['Fleet availability', 'Repair turnaround time', 'Fuel cost per km', 'Maintenance cost'].every(x => t.includes(x)), 'KPI titles missing');
+  ok(/\d+(\.\d)?%/.test(t), 'availability % not shown');
+  if (PPTX_JS) { const [d] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('[data-kpptx]')]); ok((await d.suggestedFilename()).endsWith('.pptx'), 'no PowerPoint'); }
+  if (JSPDF_JS) { const [d] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('[data-kpdf]')]); ok((await d.suggestedFilename()).endsWith('.pdf'), 'no PDF'); }
+  const c = await open(WEB, { email: 'north@test.local' }); await go(c, 'kpi'); ok(!(await c.textContent('main')).includes('Fleet KPIs'), 'coordinator sees KPIs'); await c.close();
   return p;
 });
 await test('masters: password gate, add / rename / hide / delete, and selects use only masters', async () => {

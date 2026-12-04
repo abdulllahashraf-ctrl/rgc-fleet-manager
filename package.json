@@ -13,6 +13,8 @@
     "xlsx": "0.18.5"
   },
   "devDependencies": {
-    "playwright": "1.64.1"
+    "jspdf": "^2.5.1",
+    "playwright": "1.64.1",
+    "pptxgenjs": "^3.12.0"
   }
 }
