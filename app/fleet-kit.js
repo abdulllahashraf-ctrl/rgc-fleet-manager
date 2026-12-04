@@ -290,7 +290,26 @@
   }
   // same vehicle, date, amount (to the fils) and bill number = the same bill
   function fuelKey(f) { return [up(f.plate), String(f.date || '').slice(0, 10), Math.round((+f.amount || 0) * 100), up(f.ref || '')].join('|'); }
-  const api = { FUEL_MODES, vendorOf, fuelDate, fleetPlate, parseFuelSheet, fuelKey, downloadPhoto, photoName, up, normDepot, plateFrom, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
+
+  /* ---------- vehicle status donut (dashboard) ---------- */
+  // parts: [{n, color, label}] in fixed order; colours are CSS colours. Total in the middle.
+  function statusDonut(parts, opts) {
+    opts = opts || {}; const size = opts.size || 220, R = size / 2 - 4, w = opts.width || Math.round(size * 0.16), r = R - w / 2, c = size / 2;
+    const tot = parts.reduce((s, p) => s + (p.n || 0), 0), C = 2 * Math.PI * r, gap = tot && parts.filter(p => p.n > 0).length > 1 ? 3 : 0;
+    let g = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="${esc(parts.map(p => p.label + ' ' + p.n).join(', '))} of ${tot} vehicles" style="display:block;max-width:100%;height:auto">`;
+    g += `<circle cx="${c}" cy="${c}" r="${r}" fill="none" style="stroke:${opts.track || '#e3e3e3'}" stroke-width="${w}"/>`;
+    let off = 0;
+    for (const p of parts) {
+      if (!(p.n > 0) || !tot) continue;
+      const len = p.n / tot * C, seg = Math.max(0.5, len - gap);
+      g += `<circle cx="${c}" cy="${c}" r="${r}" fill="none" style="stroke:${p.color}" stroke-width="${w}" stroke-dasharray="${seg.toFixed(2)} ${(C - seg).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 ${c} ${c})"><title>${esc(p.label)}: ${p.n} (${Math.round(p.n / tot * 100)}%)</title></circle>`;
+      off += len;
+    }
+    g += `<text x="${c}" y="${c + size * 0.06}" text-anchor="middle" style="font:700 ${Math.round(size * 0.19)}px Geist,system-ui,sans-serif;fill:${opts.ink || '#191919'}">${tot}</text>`;
+    g += `<text x="${c}" y="${c + size * 0.16}" text-anchor="middle" style="font:500 ${Math.round(size * 0.065)}px Geist,system-ui,sans-serif;fill:${opts.mute || '#666666'}">vehicles</text>`;
+    return g + '</svg>';
+  }
+  const api = { statusDonut, FUEL_MODES, vendorOf, fuelDate, fleetPlate, parseFuelSheet, fuelKey, downloadPhoto, photoName, up, normDepot, plateFrom, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
   g.FleetKit = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

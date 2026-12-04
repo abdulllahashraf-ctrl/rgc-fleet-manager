@@ -951,6 +951,7 @@ function vDash(){
  const mname=new Date().toLocaleDateString('en-GB',{month:'long'});
  const head=!ren.length?`${act.length} vehicles loaded. Add expiry dates to start tracking renewals`:over?`${over} renewal${over>1?'s are':' is'} overdue, ${d30} more due within 30 days`:d30?`${d30} renewal${d30>1?'s':''} due within 30 days, none overdue`:'All registrations, insurance and permits are clear for 30 days';
  return `<h1>${head}</h1><p class="sub">${act.length} vehicle${act.length===1?'':'s'} across ${new Set(act.map(v=>v.depot).filter(Boolean)).size} depot${new Set(act.map(v=>v.depot).filter(Boolean)).size===1?'':'s'}. Each mark below is one expiry; orange is overdue.</p>
+ ${statusCard(act)}
  <div class="readout"><div><div class="big acc">${over}</div><div class="rl">overdue</div></div><div><div class="big">${d30}</div><div class="rl">due in 30 days</div></div><div><div class="big">${ren.filter(r=>r.d>30&&r.d<=90).length}</div><div class="rl">due in 31–90 days</div></div></div>
  <div class="fig" id="scale" role="img" aria-label="Renewal expiries from 30 days ago to 90 days ahead"><svg></svg></div>
  <div class="kpis">
@@ -967,12 +968,18 @@ function vDash(){
   <div class="card"><h2>Act on next</h2><ul class="list">${soon.map(r=>`<li><span><b>${esc(r.v.plate)}</b> · ${r.kind} · ${esc(r.v.depot)}</span><span class="due ${r.d<0?'hot':''}">${dueTxt(r.d)}</span></li>`).join('')}${sv.map(s=>`<li><span><b>${esc(s.v.plate)}</b> · Service · ${esc(s.v.depot)}</span><span class="due ${s.left<=0?'hot':''}">${s.left<=0?km(-s.left)+' over':km(s.left)+' left'}</span></li>`).join('')}${openJ.filter(j=>j.status==='PO pending'||j.status==='Awaiting approval').slice(0,4).map(j=>`<li><span><b>${esc(j.plate)}</b> · ${esc(j.kind||'Job')} waiting for PO${j.pr?' (PR '+esc(j.pr)+')':''}</span><span class="n">${esc(aed(j.cost))}</span></li>`).join('')}</ul>${soon.length+sv.length+awa?'':'<p class="sub">Nothing needs action in the next 14 days.</p>'}</div>
  </div>`;
 }
+// vehicle status donut: running, under repair (in workshop or open workshop entry), off-road
+function statusCard(vs){const rep=vs.filter(v=>v.status==='In workshop'||openRepair(v.plate)),off=vs.filter(v=>v.status==='Off-road'&&!rep.includes(v)),run=vs.length-rep.length-off.length;
+ const P=[['Running',run,'light-dark(#257de0,#338ced)','#vehicles'],['Under repair',rep.length,'light-dark(#f47230,#e76624)','#repairs'],['Off-road',off.length,'light-dark(#00b894,#00a888)','#vehicles']];
+ return `<div class="card" style="display:flex;flex-wrap:wrap;gap:20px 40px;align-items:center;margin-bottom:16px"><div>${FK.statusDonut(P.map(([l,n,c])=>({n,color:c,label:l})),{size:220,track:'var(--line)',ink:'var(--ink)',mute:'var(--mute)'})}</div>
+ <div style="flex:1;min-width:240px"><h2 style="margin-top:0">Vehicle status</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">${P.map(([l,n,c,h])=>`<a href="${h}" class="kpi" style="text-decoration:none;color:inherit;border-left:4px solid ${c}"><small>${l}</small><b>${n}</b><small>${vs.length?Math.round(n/vs.length*1000)/10:0}% of ${vs.length}</small></a>`).join('')}</div></div></div>`}
 function vDashCoord(){
  const md=myDeps(),act=S.vehicles.filter(v=>v.status!=='Sold'),down=act.filter(v=>v.status==='In workshop'||v.status==='Off-road'||openRepair(v.plate));
  const rs=activeRoutes().filter(r=>depAllowed(r.depot)),td=today(),cov=rs.filter(r=>S.route_days.some(d=>d.date===td&&String(d.route_no)===String(r.route_no))).length;
  const hs=S.handovers,pend=hs.filter(h=>(h.status||'Pending approval')==='Pending approval').length,ret=hs.filter(h=>h.status==='Returned');
  const late=S.repairs.filter(r=>!r.out_at).sort((a,b)=>String(a.in_at).localeCompare(String(b.in_at))).slice(0,8);
  return `<h1>${act.length-down.length} of ${act.length} vehicles in use</h1><p class="sub">${md.length?esc(md.join(', '))+' · ':''}${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p>
+ ${statusCard(act)}
  <div class="kpis">
   <div class="kpi"><small>Vehicles in use</small><b>${act.length-down.length}</b><small>of ${act.length}</small></div>
   <div class="kpi"><small>Workshop / off-road</small><b>${down.length}</b><small><a href="#repairs" style="color:inherit">under repair</a></small></div>
