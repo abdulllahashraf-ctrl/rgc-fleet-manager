@@ -41,6 +41,7 @@ The phone version is at `…/rgc-fleet-manager/m/` (also linked as **Mobile app*
 18. New query again, paste `supabase/20_route_vehicle_depot.sql`, tap **Run** (a coordinator can put only vehicles of their own depots on a route; one vehicle can never be on two routes the same day).
 19. New query again, paste `supabase/21_fuel_import.sql`, tap **Run** (fuel bills get payment Lootah credit or petty cash, vendor and paid by; import from Excel on the Fuel page).
 20. New query again, paste `supabase/22_handover_delete.sql`, tap **Run** (admins can delete approved or returned handovers).
+21. New query again, paste `supabase/23_lease_replacements.sql`, tap **Run** (handover types: user change, send for repair, return from repair, permanent replacement; lease temporary vehicles and the expense lock).
 
 All files are safe to run again; nothing is duplicated.
 

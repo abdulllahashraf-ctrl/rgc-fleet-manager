@@ -5,7 +5,7 @@
   const up = s => String(s ?? '').trim().toUpperCase();
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const routeSort = (a, b) => (a.sort ?? 1e9) - (b.sort ?? 1e9) || String(a.route_no).localeCompare(String(b.route_no), undefined, { numeric: true });
-  const DOWN = ['In workshop', 'Off-road', 'Sold'];
+  const DOWN = ['In workshop', 'Off-road', 'Sold', 'Returned', 'Replaced'];
 
   /* ---------- route availability ---------- */
   // entries: every {route_no, plate} for ONE date (saved rows of other routes + what is being edited).

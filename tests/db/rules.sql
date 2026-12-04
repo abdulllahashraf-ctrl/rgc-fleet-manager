@@ -243,6 +243,60 @@ delete from handovers where id in ('hk2', 'hk3');
 do $$ begin assert not exists (select 1 from handovers where id = 'hk2'), 'admin could not delete an approved handover';
   assert exists (select 1 from handovers where id = 'hk3'), 'admin deleted a pending handover';
   assert (select driver from vehicles where plate = '40001') = 'Driver Two', 'delete changed the vehicle'; end $$;
+-- ---------- lease vehicles: temporary replacement, expense lock, return, permanent replacement ----------
+set request.jwt.claims = '{"email":"first@test.local"}';
+insert into vehicles (id, plate, type, status, depot, company) values ('l1', '50001', 'Truck', 'Active', 'Sharjah', 'DOLLAR'), ('l2', '50002', 'Truck', 'Active', 'Sharjah', 'RWI');
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, reason, workshop, temp_plate, temp_make, odo) values ('lh1', current_date - 10, '50001', 'Sharjah', 'Send for repair', 'Service', null, 'tmp 900', 'Isuzu', 120000);
+do $$ begin assert not exists (select 1 from vehicles where plate = 'TMP 900'), 'temporary vehicle added before approval';
+  assert not exists (select 1 from vehicle_swaps), 'swap before approval'; end $$;
+do $$ begin
+  begin insert into handovers (id, date, plate, depot, kind, reason, temp_plate) values ('lh9', current_date, '50002', 'Sharjah', 'Send for repair', 'Service', 'T2'); raise exception 'temporary vehicle for an owned vehicle accepted';
+  exception when raise_exception then if sqlerrm like '%temporary vehicle for an owned%' then raise; end if; end;
+end $$;
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'lh1';
+do $$ begin
+  assert (select status from vehicles where plate = 'TMP 900') = 'Temporary', 'temporary vehicle not added on approval';
+  assert (select depot from vehicles where plate = 'TMP 900') = 'Sharjah', 'temporary vehicle depot';
+  assert (select status from vehicles where plate = '50001') = 'In workshop', 'lease vehicle not in workshop';
+  assert exists (select 1 from repairs where plate = '50001' and out_at is null and workshop = 'Dollar'), 'workshop entry not opened at the lessor';
+  assert exists (select 1 from vehicle_swaps where original_plate = '50001' and temp_plate = 'TMP 900' and to_date is null), 'swap not recorded'; end $$;
+-- expense lock
+insert into fuel (plate, date, amount) values ('TMP 900', current_date - 5, 100);
+insert into fuel (plate, date, amount) values ('50001', current_date - 10, 100);
+do $$ begin
+  begin insert into fuel (plate, date, amount) values ('50001', current_date - 5, 100); raise exception 'fuel booked on the original while away';
+  exception when raise_exception then if sqlerrm not like '%Book this on TMP 900%' then raise; end if; end;
+end $$;
+-- return
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, odo) values ('lh2', current_date - 2, '50001', 'Sharjah', 'Return from repair', 120400);
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'lh2';
+do $$ begin
+  assert (select status from vehicles where plate = 'TMP 900') = 'Returned', 'temporary vehicle not returned';
+  assert (select status from vehicles where plate = '50001') = 'Active', 'original not active after return';
+  assert not exists (select 1 from repairs where plate = '50001' and out_at is null), 'workshop entry not closed';
+  assert (select to_date from vehicle_swaps where temp_plate = 'TMP 900') = current_date - 2, 'swap not closed'; end $$;
+insert into fuel (plate, date, amount) values ('50001', current_date - 1, 100), ('TMP 900', current_date - 2, 50);
+do $$ begin
+  begin insert into fuel (plate, date, amount) values ('TMP 900', current_date - 1, 100); raise exception 'fuel booked on a returned temporary vehicle';
+  exception when raise_exception then if sqlerrm not like '%was not in use%' then raise; end if; end;
+end $$;
+-- permanent replacement keeps the count
+set request.jwt.claims = '{"email":"shj@test.local"}';
+do $$ begin
+  begin insert into handovers (id, date, plate, depot, kind, new_plate) values ('lh8', current_date, '50002', 'Sharjah', 'Permanent replacement', 'N2'); raise exception 'permanent replacement of an owned vehicle accepted';
+  exception when raise_exception then if sqlerrm like '%permanent replacement of an owned%' then raise; end if; end;
+end $$;
+insert into handovers (id, date, plate, depot, kind, new_plate, new_make, new_odo) values ('lh3', current_date, '50001', 'Sharjah', 'Permanent replacement', '50099', 'Mitsubishi', 10);
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'lh3';
+do $$ begin
+  assert (select status from vehicles where plate = '50001') = 'Replaced', 'old vehicle not replaced';
+  assert (select replaced_by from vehicles where plate = '50001') = '50099', 'replaced_by not set';
+  assert (select status || '/' || depot || '/' || company || '/' || replaces from vehicles where plate = '50099') = 'Active/Sharjah/DOLLAR/50001', 'new vehicle not set up'; end $$;
 reset role;
 
 select 'All database rule tests passed.' as result;

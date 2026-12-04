@@ -139,10 +139,10 @@ const TYRE_CATS=new Set(['Tire Purchase','Tire Puncture','Tire Services']);
 const PAYTYPES=['Petty cash','Company card'];
 const SCH={
  routes:{one:'route',f:[['route_no','Route no.',null,1],['depot','Depot',DEPOTS],['default_plate','Regular vehicle','plate'],['max_vehicles','Vehicles on this route','num'],['sort','Order in the list','num']]},
- handovers:{one:'vehicle handover',f:[['plate','Vehicle no.','hplate',1],['date','Date','date',1],['depot','Depot (from the vehicle)','ro'],['odo','Odometer, km','num'],['route_no','Route','route'],['fuel_level','Fuel level',['Full','3/4','1/2','1/4','Reserve']],['from_name','Handed over by (name)'],['from_sap','Handed over by, SAP code'],['to_name','Taken over by (name)',null,1],['to_sap','Taken over by, SAP code'],['condition','Overall condition',['Good','Fair','Damaged']],['remarks','Condition remarks','area'],['damages','Damage on the vehicle','damages'],['photos','Photos','photos']]},
+ handovers:{one:'vehicle handover',f:[['plate','Vehicle no.','hplate',1],['date','Date','date',1],['kind','Handover type',['User change','Send for repair','Return from repair','Permanent replacement'],1],['depot','Depot (from the vehicle)','ro'],['odo','Odometer, km','num'],['reason','Going for',['Service','Accident repair','Vehicle passing']],['workshop','Workshop / garage (own vehicles)'],['temp_plate','Temporary vehicle given, plate'],['temp_make','Temporary vehicle, make'],['temp_model','Temporary vehicle, model'],['new_plate','New vehicle, plate'],['new_make','New vehicle, make'],['new_model','New vehicle, model'],['new_odo','New vehicle, odometer km','num'],['route_no','Route','route'],['fuel_level','Fuel level',['Full','3/4','1/2','1/4','Reserve']],['from_name','Handed over by (name)'],['from_sap','Handed over by, SAP code'],['to_name','Taken over by (name)'],['to_sap','Taken over by, SAP code'],['condition','Overall condition',['Good','Fair','Damaged']],['remarks','Condition remarks','area'],['damages','Damage on the vehicle','damages'],['photos','Photos','photos']]},
  odometer:{one:'odometer reading',f:[['plate','Plate no.','plate',1],['month','Month',null,1],['start_km','Start of month, km','num'],['end_km','End of month, km','num'],['litres','Fuel litres (if no fuel bills)','num'],['fuel_cost','Fuel cost, AED (if no fuel bills)','num'],['notes','Notes']]},
  repairs:{one:'workshop entry',f:[['plate','Plate no.','plate',1],['in_at','Date and time in','datetime',1],['workshop','Workshop','ws'],['complaint','Complaint / work description','area'],['promised_date','Promised delivery date (leave blank if TBC)','date'],['ideal_days','Ideal days (company standard)','num'],['remarks','Status remarks (e.g. Parts pending, Pending approval)'],['odo','Odometer, km','num']]},
- vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator (from the depot)','ro'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold']],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
+ vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator (from the depot)','ro'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold','Temporary','Returned','Replaced']],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
  jobs:{one:'workshop job',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['vendor','Workshop / vendor','ws'],['odo','Odometer, km','num'],['estimate_no','Estimate no.'],['pr','PR no.'],['po','PO no.'],['lines','Work and cost by category','lines'],['invoice_no','Invoice no. (add later)'],['invoice_date','Invoice date','date'],['status','Status (automatic)','jstatus'],['description','Notes','area']]},
  fuel:{one:'fuel entry',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['litres','Litres','num'],['amount','Amount, AED','num',1],['odo','Odometer, km','num'],['mode','Payment',['Lootah credit','Petty cash'],1],['vendor','Vendor'],['station','Station'],['paid_by','Paid by (petty cash)'],['ref','Bill / ref no.']]},
  documents:{one:'permit / document',f:[['plate','Plate no.','plate',1],['doc_type','Type',PERMIT_TYPES],['doc_no','Document / permit no.'],['authority','Issued by'],['issue_date','Issue date','date'],['expiry','Expiry date','date',1],['cost','Usual renewal cost, AED (reference)','num'],['notes','Notes','area']]},
@@ -153,7 +153,7 @@ const SCH={
 };
 const TBL={routes:'Route',route_days:'Route day',handovers:'Handover',vehicles:'Vehicle',jobs:'Workshop job',fuel:'Fuel bill',fines:'Fine',documents:'Permit',expenses:'Expense',tyres:'Tyre fitment',tyre_events:'Tyre service',repairs:'Workshop entry',odometer:'Odometer',team:'Team',settings:'Settings',depot_targets:'Route target'};
 const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['routes','Route availability'],['m_vehicles','Vehicles'],['m_routes','Routes'],['m_depots','Depots'],['m_permits','Permit types'],['m_cats','Expense categories'],['m_workshops','Workshops'],['handovers','Vehicle handover'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['ledger','Expense statement'],['mis','MIS report'],['kpi','Fleet KPIs'],['team','Team'],['log','Change log']];
-const S={master_items:[],routes:[],route_days:[],handovers:[],odometer:[],repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
+const S={vehicle_swaps:[],master_items:[],routes:[],route_days:[],handovers:[],odometer:[],repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
 const Q={q:'',depot:'',status:'',company:'',win:'30',rtype:''};
 let readOnly=false,view='dashboard';
 const $=id=>document.getElementById(id);
@@ -169,18 +169,27 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const vByPlate=p=>S.vehicles.find(v=>(v.plate||'').toUpperCase()===(p||'').toUpperCase());
 const depotOf=r=>r.depot||vByPlate(r.plate)?.depot||'';
 const KINDS={reg_exp:'Registration',ins_exp:'Insurance',permit_exp:'Permit / ITC'};
-const renewals=()=>{const act=S.vehicles.filter(v=>v.status!=='Sold');const sold=new Set(S.vehicles.filter(v=>v.status==='Sold').map(v=>(v.plate||'').toUpperCase()));
+const renewals=()=>{const act=S.vehicles.filter(v=>inFleet(v));const sold=new Set(S.vehicles.filter(v=>!inFleet(v)).map(v=>(v.plate||'').toUpperCase()));
  return [...act.flatMap(v=>Object.keys(KINDS).filter(k=>v[k]).map(k=>({v,k,kind:KINDS[k],date:v[k],d:days(v[k])}))),
   ...S.documents.filter(x=>x.expiry&&!sold.has((x.plate||'').toUpperCase())).map(x=>({v:vByPlate(x.plate)||{plate:x.plate,depot:'',id:''},doc:x,k:'doc',kind:x.doc_type+(x.doc_no?' · '+x.doc_no:''),date:x.expiry,d:days(x.expiry)}))].sort((a,b)=>a.d-b.d)};
-const svcDue=()=>S.vehicles.filter(v=>v.status!=='Sold'&&num(v.next_svc_km)>0&&num(v.odo)>=num(v.next_svc_km)-1000).map(v=>({v,left:num(v.next_svc_km)-num(v.odo)})).sort((a,b)=>a.left-b.left);
+const svcDue=()=>S.vehicles.filter(v=>inFleet(v)&&num(v.next_svc_km)>0&&num(v.odo)>=num(v.next_svc_km)-1000).map(v=>({v,left:num(v.next_svc_km)-num(v.odo)})).sort((a,b)=>a.left-b.left);
 const isReg=r=>r.k==='reg_exp'||(r.doc&&/^Registration/i.test(r.doc.doc_type||'')),isIns=r=>r.k==='ins_exp'||(r.doc&&/^Insurance/i.test(r.doc.doc_type||''));
 const RTYPE={reg:['Registration',isReg],ins:['Insurance',isIns],regins:['Registration and insurance',r=>isReg(r)||isIns(r)],permit:['Permits only',r=>!isReg(r)&&!isIns(r)]};
 const rtypeOk=r=>!Q.rtype||(RTYPE[Q.rtype]?RTYPE[Q.rtype][1](r):r.doc&&r.doc.doc_type===Q.rtype);
 const dueTxt=d=>d<0?`${-d} d overdue`:d===0?'Today':`in ${d} d`;
 const nextRen=v=>{const r=Object.keys(KINDS).filter(k=>v[k]).map(k=>({k,d:days(v[k])})).sort((a,b)=>a.d-b.d)[0];return r?{t:`${KINDS[r.k]} ${dueTxt(r.d)}`,hot:r.d<=30}:{t:''}};
 
+// Temporary (lease replacement), Returned and Replaced vehicles are kept on file but not counted in the fleet, like Sold.
+const OUTST=new Set(['Sold','Replaced','Temporary','Returned']),inFleet=v=>!!v&&!OUTST.has(v.status);
+const LEASE_CO=new Set(['AL BAHAR','DOLLAR','ABDUL MALIK']),isLease=v=>!!v&&LEASE_CO.has(String(v.company||'').trim().toUpperCase());
+const HKINDS=['User change','Send for repair','Return from repair','Permanent replacement'];
+// the temporary vehicle that replaced a plate on a day (or the original a temporary vehicle replaced)
+const swapOn=(p,d)=>{p=FK.up(p);return (S.vehicle_swaps||[]).find(w=>FK.up(w.original_plate)===p&&w.from_date<d&&(!w.to_date||d<w.to_date))};
+const tempOff=(p,d)=>{p=FK.up(p);const v=(S.vehicles||[]).find(x=>FK.up(x.plate)===p);if(!v||!['Temporary','Returned'].includes(v.status))return null;
+ const ws=(S.vehicle_swaps||[]).filter(w=>FK.up(w.temp_plate)===p);return ws.some(w=>w.from_date<=d&&(!w.to_date||d<=w.to_date))?null:(ws.sort((a,b)=>String(b.from_date).localeCompare(a.from_date))[0]||{})};
+const swapProblem=(p,d)=>{const w=swapOn(p,d);if(w)return `${p} was with the leasing company (temporary vehicle ${w.temp_plate}); book it on ${w.temp_plate}`;const t=tempOff(p,d);if(t)return `${p} is a temporary vehicle not in use on ${fd(d)}${t.original_plate?` (it replaced ${t.original_plate})`:''}`;return null};
 const COLS={
- handovers:[['Date',r=>fd(r.date)],['Vehicle',r=>r.plate,'b'],['Depot',r=>r.depot],['Handed over by',r=>[r.from_name,r.from_sap].filter(Boolean).join(' · ')],['Taken over by',r=>[r.to_name,r.to_sap].filter(Boolean).join(' · ')],['Route',r=>r.route_no],['Odometer',r=>km(r.odo),'n'],['Status',r=>r.status||'Pending approval','st'],['Condition',r=>r.condition],['Damage / photos',r=>`${(r.damages||[]).length} marked · ${(r.photos||[]).length} photos`]],
+ handovers:[['Date',r=>fd(r.date)],['Vehicle',r=>r.plate,'b'],['Type',r=>[r.kind||'User change',r.reason,r.temp_plate&&'temp '+r.temp_plate,r.new_plate&&'new '+r.new_plate].filter(Boolean).join(' · ')],['Depot',r=>r.depot],['Handed over by',r=>[r.from_name,r.from_sap].filter(Boolean).join(' · ')],['Taken over by',r=>[r.to_name,r.to_sap].filter(Boolean).join(' · ')],['Route',r=>r.route_no],['Odometer',r=>km(r.odo),'n'],['Status',r=>r.status||'Pending approval','st'],['Condition',r=>r.condition],['Damage / photos',r=>`${(r.damages||[]).length} marked · ${(r.photos||[]).length} photos`]],
  vehicles:[['Plate',r=>[r.code,r.plate].filter(Boolean).join(' '),'b'],['Type',r=>r.type],['Make / model',r=>[r.make,r.model].filter(Boolean).join(' ')],['Year',r=>r.year||''],['Depot',r=>r.depot],['Company',r=>r.company],['Coordinator',r=>r.coordinator],['Status',r=>r.status,'st'],['Odometer',r=>km(r.odo),'n'],['Next renewal',r=>nextRen(r),'due']],
  jobs:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Vendor',r=>r.vendor],['Work',r=>[...new Set(jobLines(r).map(l=>l.cat).filter(Boolean))].join(', ')||r.description],['Est / PR / PO',r=>[r.estimate_no,r.pr,r.po].filter(Boolean).join(' / ')],['Invoice',r=>r.invoice_no],['Status',r=>jobStLabel(r),'st'],['Cost',r=>aed(r.cost),'n']],
  fuel:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Depot',r=>depotOf(r)],['Payment',r=>r.mode],['Vendor',r=>r.vendor||''],['Station',r=>r.station],['Paid by',r=>r.paid_by||''],['Litres',r=>r.litres?num(r.litres).toLocaleString('en-AE'):'','n'],['Odometer',r=>km(r.odo),'n'],['Amount',r=>aed(r.amount),'n']],
@@ -441,7 +450,7 @@ function misData(){
  for(const m of months){
   const mc=monthCosts(m),o={m,total:0,veh:0};K.forEach(k=>o[k]=0);
   for(const r of mc){K.forEach(k=>o[k]+=r[k]);o.total+=r.total;const k=String(r.plate).toUpperCase();const b=byV[k]??={plate:r.plate,total:0};K.forEach(x=>b[x]=(b[x]||0)+r[x]);b.total+=r.total}
-  o.veh=S.vehicles.filter(v=>v.status!=='Sold').length;
+  o.veh=S.vehicles.filter(v=>inFleet(v)).length;
   const mr=mileRows(m).filter(r=>!r.hrs&&r.kmr);o.km=mr.reduce((s,r)=>s+r.kmr,0);o.lit=mr.filter(r=>r.kpl).reduce((s,r)=>s+r.lit,0);
   o.roadCost=mr.reduce((s,r)=>{const c=mc.find(x=>String(x.plate).toUpperCase()===String(r.v.plate).toUpperCase());return s+(c?c.total:0)},0);
   if(m<=MON){const A=availData(m),wd=A.daily.filter(x=>x.av!==undefined);o.avail=wd.length&&A.fleet.length?wd.reduce((s,x)=>s+x.av,0)/wd.length/A.fleet.length:null;o.lost=wd.reduce((s,x)=>s+x.ws,0)}
@@ -453,7 +462,7 @@ function misData(){
  const av=perMonth.filter(o=>o.avail!=null);tot.avail=av.length?av.reduce((s,o)=>s+o.avail,0)/av.length:null;tot.lost=perMonth.reduce((s,o)=>s+(o.lost||0),0);
  const vRows=Object.values(byV).map(b=>({...b,v:vByPlate(b.plate)}));
  const dim=f=>{const m={};for(const r of vRows){const k=f(r.v)||'Not set';const o=m[k]??={k,n:0,total:0};K.forEach(x=>o[x]=(o[x]||0)+(r[x]||0));o.total+=r.total;o.n++}
-  const cnt={};S.vehicles.filter(v=>v.status!=='Sold').forEach(v=>{const k=f(v)||'Not set';cnt[k]=(cnt[k]||0)+1});
+  const cnt={};S.vehicles.filter(v=>inFleet(v)).forEach(v=>{const k=f(v)||'Not set';cnt[k]=(cnt[k]||0)+1});
   return Object.values(m).map(o=>({...o,fleet:cnt[o.k]||o.n})).sort((a,b)=>b.total-a.total)};
  const first=months[0]+'-01',last=lastDay(months[months.length-1]);
  const ex=S.expenses.filter(e=>e.date>=first&&e.date<=last);
@@ -606,7 +615,7 @@ async function kpiPdf(btn){btn.disabled=true;try{const J=await loadLib('https://
   doc.setFontSize(10);doc.setTextColor(102);doc.text(doc.splitTextToSize(pdfTxt(kHow(K,D)),PW-30),15,155)}
  doc.save(file+'.pdf');toast('PDF downloaded.')}catch(err){toast('Could not make the PDF: '+(err.message||err))}finally{btn.disabled=false}}
 function vMis(){
- const D=misData(),T=D.tot,nV=S.vehicles.filter(v=>v.status!=='Sold').length,mn=D.months.length;
+ const D=misData(),T=D.tot,nV=S.vehicles.filter(v=>inFleet(v)).length,mn=D.months.length;
  const pc=x=>x==null?'–':Math.round(x*1000)/10+'%';
  const dimTable=(title,rows)=>`<h2 style="margin-top:26px">${title}</h2><div class="scroll"><table><thead><tr><th></th><th class="n">Vehicles</th>${D.K.map(k=>`<th class="n">${KL[k]}</th>`).join('')}<th class="n">Total</th><th class="n">Per vehicle / month</th><th class="n">Share</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="b">${esc(r.k)}</td><td class="n">${r.fleet}</td>${D.K.map(k=>`<td class="n">${r[k]?esc(aed(r[k])):''}</td>`).join('')}<td class="n b">${esc(aed(r.total))}</td><td class="n">${esc(aed(r.total/Math.max(1,r.fleet)/mn))}</td><td class="n">${T.total?Math.round(r.total/T.total*1000)/10:0}%</td></tr>`).join('')}</tbody></table></div>`;
  const catTot=D.cat.reduce((s,c)=>s+c.pc+c.cc+c.ws,0);
@@ -631,7 +640,7 @@ async function saveXlsx(name,sheets){
  X.writeFile(wb,name);
 }
 function misSheets(){
- const D=misData(),T=D.tot,r2=x=>Math.round(x*100)/100,nV=S.vehicles.filter(v=>v.status!=='Sold').length,mn=D.months.length,pc=x=>x==null?'':Math.round(x*1000)/10;
+ const D=misData(),T=D.tot,r2=x=>Math.round(x*100)/100,nV=S.vehicles.filter(v=>inFleet(v)).length,mn=D.months.length,pc=x=>x==null?'':Math.round(x*1000)/10;
  const dimRows=rows=>[['Group','Vehicles',...D.K.map(k=>KL[k]),'Total','Per vehicle per month','Share %'],...rows.map(r=>[r.k,r.fleet,...D.K.map(k=>r2(r[k]||0)),r2(r.total),r2(r.total/Math.max(1,r.fleet)/mn),T.total?Math.round(r.total/T.total*1000)/10:0])];
  return [
   ['Summary',[['Romana Fleet Department: MIS report'],['Period',`${mName(D.months[0])} to ${mName(D.months[mn-1])}`],['Prepared',today()],[],['Total fleet cost (AED)',r2(T.total)],['Average per month (AED)',r2(T.total/mn)],['Vehicles',nV],['Cost per vehicle per month (AED)',r2(T.total/Math.max(1,nV)/mn)],['Kilometres run',Math.round(T.km)],['Cost per km (AED, vehicles with readings)',T.km?r2(T.roadCost/T.km):''],['Km per litre',T.lit?r2(T.km/T.lit):''],['Truck availability %',pc(T.avail)],['Vehicle-days lost (trucks)',T.lost],['Workshop visits delivered',D.reps.closed],['Average days in workshop',D.reps.avgDays!=null?r2(D.reps.avgDays):''],[],...D.K.map(k=>[KL[k]+' (AED)',r2(T[k])])]],
@@ -701,12 +710,12 @@ function vRepairs(){
 let AM=MON;
 const AV_TYPES=new Set(['Truck','Tractor']);
 function availData(m){
- const fleet=S.vehicles.filter(v=>AV_TYPES.has(v.type)&&v.status!=='Sold');
+ const fleet=S.vehicles.filter(v=>AV_TYPES.has(v.type)&&inFleet(v));
  const set=new Set(fleet.map(v=>String(v.plate).toUpperCase()));
  const reps=S.repairs.filter(r=>set.has(String(r.plate).toUpperCase())).map(r=>({p:String(r.plate).toUpperCase(),a:ld(r.in_at),b:r.out_at?ld(r.out_at):null,r}));
  const [y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate(),td=today();
  const days=[];for(let d=1;d<=n;d++){const ds=`${m}-${String(d).padStart(2,'0')}`;const wd=new Date(y,mo-1,d).getDay();days.push({ds,d,wd,off:wd===0,future:ds>td})}
- const down=(p,ds)=>reps.some(x=>x.p===p&&x.a<=ds&&(!x.b||x.b>ds));
+ const down=(p,ds)=>reps.some(x=>x.p===p&&x.a<=ds&&(!x.b||x.b>ds))&&!(S.vehicle_swaps||[]).some(w=>FK.up(w.original_plate)===p&&w.from_date<=ds&&(!w.to_date||ds<w.to_date)); // a lease vehicle away with a temporary vehicle in its place still serves
  const work=days.filter(x=>!x.off&&!x.future);
  const grid={};for(const v of fleet){const p=String(v.plate).toUpperCase();grid[p]=days.map(x=>x.off?'off':x.future?'':down(p,x.ds)?0:1)}
  const daily=days.map((x,i)=>{if(x.off||x.future)return {...x};let w=0;for(const v of fleet)if(grid[String(v.plate).toUpperCase()][i]===0)w++;return {...x,ws:w,av:fleet.length-w}});
@@ -826,7 +835,7 @@ function mileRows(m){
  for(const e of S.expenses)if(e.category==='Fuel'&&String(e.date||'').startsWith(m)){const k=String(e.plate).toUpperCase();(fuel[k]??={l:0,a:0}).a+=num(e.amount)}
  const tc={};for(const c of monthCosts(m))tc[String(c.plate).toUpperCase()]=c.total;
  const pm=prevMonth(m);
- const rows=S.vehicles.filter(v=>v.status!=='Sold')
+ const rows=S.vehicles.filter(v=>inFleet(v))
   .sort((a,b)=>grp(a).localeCompare(grp(b))||String(a.plate).localeCompare(String(b.plate),undefined,{numeric:true}))
   .map(v=>{const k=String(v.plate).toUpperCase(),o=odoOf(v.plate,m),prev=odoOf(v.plate,pm),hrs=HOUR_TYPES.has(v.type);
    const st=o&&o.start_km!=null?num(o.start_km):null,en=o&&o.end_km!=null?num(o.end_km):null;
@@ -938,7 +947,7 @@ function vDash(){
  if(!ADMIN)return vDashCoord();
  if(!S.vehicles.length)return `<h1>Fleet overview</h1><p class="sub">${ADMIN?'Add vehicles in Masters → Vehicles, one by one or by importing your vehicle list as a CSV.':'No vehicles in your depots yet. Ask an admin to assign vehicles to your depots.'}</p><div class="empty" style="margin-top:24px">No vehicles yet.${ADMIN?'<br><br><a class="btn pri" href="#m_vehicles">Open Masters → Vehicles</a>':''}</div>`;
  const ren=renewals(),over=ren.filter(r=>r.d<0).length,d30=ren.filter(r=>r.d>=0&&r.d<=30).length;
- const act=S.vehicles.filter(v=>v.status!=='Sold');
+ const act=S.vehicles.filter(v=>inFleet(v));
  const ws=act.filter(v=>v.status==='In workshop'||v.status==='Off-road'||openRepair(v.plate)).length;
  const openJ=S.jobs.filter(j=>j.status!=='Closed'),awa=openJ.filter(j=>j.status==='PO pending'||j.status==='Awaiting approval').length;
  const mJ=S.jobs.filter(j=>String(j.date).startsWith(MON)),mF=S.fuel.filter(f=>String(f.date).startsWith(MON));
@@ -972,9 +981,9 @@ function vDash(){
 function statusCard(vs){const rep=vs.filter(v=>v.status==='In workshop'||openRepair(v.plate)),off=vs.filter(v=>v.status==='Off-road'&&!rep.includes(v)),run=vs.length-rep.length-off.length;
  const P=[['Running',run,'light-dark(#257de0,#338ced)','#vehicles'],['Under repair',rep.length,'light-dark(#f47230,#e76624)','#repairs'],['Off-road',off.length,'light-dark(#00b894,#00a888)','#vehicles']];
  return `<div class="card" style="display:flex;flex-wrap:wrap;gap:20px 40px;align-items:center;margin-bottom:16px"><div>${FK.statusDonut(P.map(([l,n,c])=>({n,color:c,label:l})),{size:220,track:'var(--line)',ink:'var(--ink)',mute:'var(--mute)'})}</div>
- <div style="flex:1;min-width:240px"><h2 style="margin-top:0">Vehicle status</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">${P.map(([l,n,c,h])=>`<a href="${h}" class="kpi" style="text-decoration:none;color:inherit;border-left:4px solid ${c}"><small>${l}</small><b>${n}</b><small>${vs.length?Math.round(n/vs.length*1000)/10:0}% of ${vs.length}</small></a>`).join('')}</div></div></div>`}
+ <div style="flex:1;min-width:240px"><h2 style="margin-top:0">Vehicle status</h2>${(()=>{const n=rep.filter(v=>(S.vehicle_swaps||[]).some(w=>FK.up(w.original_plate)===FK.up(v.plate)&&!w.to_date)).length;return n?`<p class="note" style="margin:-6px 0 10px">${n} of the vehicles under repair ${n>1?'are':'is'} covered by a temporary vehicle from the leasing company.</p>`:''})()}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">${P.map(([l,n,c,h])=>`<a href="${h}" class="kpi" style="text-decoration:none;color:inherit;border-left:4px solid ${c}"><small>${l}</small><b>${n}</b><small>${vs.length?Math.round(n/vs.length*1000)/10:0}% of ${vs.length}</small></a>`).join('')}</div></div></div>`}
 function vDashCoord(){
- const md=myDeps(),act=S.vehicles.filter(v=>v.status!=='Sold'),down=act.filter(v=>v.status==='In workshop'||v.status==='Off-road'||openRepair(v.plate));
+ const md=myDeps(),act=S.vehicles.filter(v=>inFleet(v)),down=act.filter(v=>v.status==='In workshop'||v.status==='Off-road'||openRepair(v.plate));
  const rs=activeRoutes().filter(r=>depAllowed(r.depot)),td=today(),cov=rs.filter(r=>S.route_days.some(d=>d.date===td&&String(d.route_no)===String(r.route_no))).length;
  const hs=S.handovers,pend=hs.filter(h=>(h.status||'Pending approval')==='Pending approval').length,ret=hs.filter(h=>h.status==='Returned');
  const late=S.repairs.filter(r=>!r.out_at).sort((a,b)=>String(a.in_at).localeCompare(String(b.in_at))).slice(0,8);
@@ -1152,6 +1161,15 @@ $('frm').addEventListener('submit',async e=>{
   const v=vByPlate(rec.plate);if(!v){const o=fleetAll().find(x=>FK.up(x.plate)===FK.up(rec.plate));toast(o?`${o.plate} belongs to ${o.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`:`${rec.plate||'That vehicle'} is not in the fleet list.`);return}
   rec.plate=v.plate;rec.depot=v.depot||null;
   if(!depAllowed(rec.depot)){toast(`${v.plate} belongs to ${rec.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`);return}
+  if(!inFleet(v)){toast(`${v.plate} is ${String(v.status).toLowerCase()}, not a fleet vehicle. Hand over the fleet vehicle instead.`);return}
+  {const k=rec.kind=rec.kind||'User change';for(const f of HOPT)if(!HFIELDS[k].includes(f)||(!isLease(v)&&f.startsWith('temp_')))rec[f]=null;
+   const open=S.repairs.some(x=>FK.up(x.plate)===FK.up(v.plate)&&!x.out_at),sw=(S.vehicle_swaps||[]).find(x=>FK.up(x.original_plate)===FK.up(v.plate)&&!x.to_date);
+   if(k==='User change'&&!rec.to_name){toast('Enter who takes the vehicle over.');return}
+   if(k==='Send for repair'&&!rec.reason){toast('Choose what the vehicle is going for: service, accident repair or vehicle passing.');return}
+   if(k==='Send for repair'&&(open||sw)){toast(`${v.plate} is already ${sw?'with the leasing company (temporary vehicle '+sw.temp_plate+')':'in the workshop'}.`);return}
+   if(k==='Send for repair'&&rec.temp_plate){rec.temp_plate=FK.up(rec.temp_plate);const t=(S.vehicles||[]).concat(ALLV||[]).find(x=>FK.up(x.plate)===rec.temp_plate);if(t&&inFleet(t)){toast(`${rec.temp_plate} is already a fleet vehicle, so it cannot be a temporary vehicle.`);return}}
+   if(k==='Return from repair'&&!open&&!sw){toast(`${v.plate} is not in the workshop or with the leasing company.`);return}
+   if(k==='Permanent replacement'){if(!isLease(v)){toast('Only lease vehicles (Al Bahar, Dollar, Abdul Malik) are replaced by the leasing company.');return}if(!rec.new_plate){toast('Enter the new vehicle\'s plate.');return}rec.new_plate=FK.up(rec.new_plate)}}
   if(rec.route_no&&!S.routes.some(x=>String(x.route_no)===rec.route_no)){toast(`Route ${rec.route_no} is not on the route list.`);return}
   rec.damages=cur.h.dm.map(d=>({x:d.x,y:d.y,type:d.type||'Other',note:(d.note||'').trim()}));
   if(cur.saving)return;cur.saving=true;if(btn)btn.disabled=true;
@@ -1216,7 +1234,7 @@ function vFuel(){const t=fuelTotals(MON),ml=new Date(MON+'-01T00:00:00').toLocal
 $('fuelIn').onchange=async()=>{const f=$('fuelIn').files[0];$('fuelIn').value='';if(!f)return;
  let X;try{X=await loadXlsx()}catch(_){toast('Could not load the Excel reader. Check your connection.');return}
  try{const wb=X.read(await f.arrayBuffer(),{type:'array',cellDates:false});let best=null;
-  for(const n of wb.SheetNames){const aoa=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});const r=FK.parseFuelSheet(aoa,{vehicles:fleetAll(),mode:FUELMODE,existing:S.fuel});r.sheet=n;
+  for(const n of wb.SheetNames){const aoa=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});const r=FK.parseFuelSheet(aoa,{vehicles:fleetAll(),mode:FUELMODE,existing:S.fuel});r.sheet=n;for(const x of r.rows)if(!x.problem&&!x.dup){const q=swapProblem(x.plate,x.date);if(q)x.problem=q}
    if(!best||r.rows.filter(x=>!x.problem).length>best.rows.filter(x=>!x.problem).length)best=r}
   FUELPLAN={...best,file:f.name,mode:FUELMODE};showFuelPlan()}
  catch(err){toast(String(err.message||err))}};
@@ -1304,7 +1322,7 @@ function vRoutes(){
 function vRouteDay(){
  const date=RQ.date,rs=activeRoutes().filter(r=>depAllowed(r.depot)&&(!RQ.dep||r.depot===RQ.dep)),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());
  const editable=rs.filter(r=>depAllowed(r.depot)),covered=rs.filter(r=>curFor(date,r).some(Boolean)).length,dirty=rs.filter(r=>routeChanged(date,r)).length;
- const fleetPl=S.vehicles.filter(v=>v.status!=='Sold');
+ const fleetPl=S.vehicles.filter(v=>inFleet(v));
  return `<div class="bar"><label style="display:flex;gap:8px;align-items:center">Date <input id="rdate" type="date" value="${esc(date)}" max="${today()}" style="width:auto"></label>
  ${readOnly||!editable.length?'':`<button type="button" data-rdcopy>Fill from previous day</button><button type="button" class="pri" data-rdsave id="rdsave">Save day sheet</button>`}</div>
  <p class="sub" id="rdsum" style="margin:6px 0 12px">${rdSummary(rs,date,iss,dirty,covered)}</p>
@@ -1409,7 +1427,7 @@ function vHandovers(){
  const md=myDeps();
  return vList('handovers','Vehicle handover / takeover',`${(()=>{const n=S.handovers.filter(x=>(x.status||'Pending approval')==='Pending approval').length;return ADMIN?`Coordinators record handovers and send them for approval. Open one to check it, then approve it or return it with a reason; only approved handovers update the vehicle's driver and odometer.${n?` <b>${n} waiting for approval.</b>`:''} `:`Fill in the handover and send it for approval. A returned one shows the admin's reason; correct it and send it again. `})()}Record every handover with odometer, who handed over and who took over (with SAP codes), route, condition, damage marked on the truck diagram and up to ${FK.MAX_PHOTOS} photos. Print a sheet for signatures from the saved record.${!ADMIN&&md.length?` You see vehicles of ${esc(md.join(', '))}.`:''}`);
 }
-const handVehicles=()=>S.vehicles.filter(v=>v.status!=='Sold'&&depAllowed(v.depot));
+const handVehicles=()=>S.vehicles.filter(v=>inFleet(v)&&depAllowed(v.depot));
 function hDamageRows(){return cur.h.dm.map((d,i)=>`<div class="jlr dmr" data-di="${i}"><b style="text-align:center">${i+1}</b><select data-dt aria-label="Damage ${i+1} type" ${cur.ro?'disabled':''}>${FK.DAMAGE_TYPES.map(t=>`<option ${d.type===t?'selected':''}>${t}</option>`).join('')}</select><input data-dn placeholder="Where / what (e.g. rear shutter dent)" value="${esc(d.note||'')}" aria-label="Damage ${i+1} note" ${cur.ro?'readonly':''}>${cur.ro?'':`<button type="button" data-deldmg="${i}" aria-label="Remove damage ${i+1}">✕</button>`}</div>`).join('')}
 function hDrawDamage(){$('hdiag').innerHTML=FK.truckSvg(cur.h.dm);$('hdmg').innerHTML=hDamageRows()}
 function hPhotoThumbs(){const P=cur.h,n=P.ph.length+P.nb.length,ro=readOnly||cur.ro;
@@ -1418,8 +1436,19 @@ function hPhotoThumbs(){const P=cur.h,n=P.ph.length+P.nb.length,ro=readOnly||cur
  +(ro||n>=FK.MAX_PHOTOS?'':`<label class="ph add">+ Add photos<input type="file" id="hphin" accept="image/*" multiple hidden></label>`)}
 function hDrawPhotos(){$('hph').innerHTML=hPhotoThumbs();$('hphc').innerHTML=`${cur.h.ph.length+cur.h.nb.length} / ${FK.MAX_PHOTOS}${cur.h.ph.length>1?' <button type="button" data-dlall style="min-height:30px;padding:2px 10px;margin-left:8px">Download all</button>':''}`}
 function hStatusNote(r){const st=r.status||'Pending approval';
- return `<p class="note" style="padding:0 20px">${st==='Approved'?`<b>Approved</b>${r.approved_by?' by '+esc(r.approved_by):''}${r.approved_at?' on '+esc(fd(String(r.approved_at).slice(0,10))):''}. The vehicle's driver and odometer were updated.`:st==='Returned'?`<b>Returned</b> by the admin${r.return_note?': '+esc(r.return_note):''}. ${ADMIN?'Waiting for the coordinator to correct it.':'Correct the details and send it for approval again.'}`:`<b>Waiting for approval.</b> ${ADMIN?'Check the photos, damage marks and odometer, then approve it or return it with a reason. On approval the vehicle\'s driver becomes the person who took it over and the odometer goes into this month\'s reading.':'The vehicle\'s driver and odometer are updated once an admin approves it.'}`}</p>`}
+ const done={'Send for repair':`The workshop entry was opened${r.temp_plate?` and ${esc(r.temp_plate)} was added as the temporary vehicle`:''}.`,'Return from repair':'The workshop entry was closed and any temporary vehicle went back.','Permanent replacement':`${esc(r.plate)} was marked Replaced and ${esc(r.new_plate||'')} joined the fleet.`}[r.kind]||"The vehicle's driver and odometer were updated.";
+ return `<p class="note" style="padding:0 20px">${st==='Approved'?`<b>Approved</b>${r.approved_by?' by '+esc(r.approved_by):''}${r.approved_at?' on '+esc(fd(String(r.approved_at).slice(0,10))):''}. ${done}`:st==='Returned'?`<b>Returned</b> by the admin${r.return_note?': '+esc(r.return_note):''}. ${ADMIN?'Waiting for the coordinator to correct it.':'Correct the details and send it for approval again.'}`:`<b>Waiting for approval.</b> ${ADMIN?'Check the photos, damage marks and odometer, then approve it or return it with a reason. On approval it is applied to the fleet: user change, workshop entry, temporary vehicle or replacement, and the odometer goes into this month\'s reading.':'The vehicle\'s driver and odometer are updated once an admin approves it.'}`}</p>`}
+// which handover fields each type uses
+const HFIELDS={'User change':['route_no','fuel_level','from_name','from_sap','to_name','to_sap'],
+ 'Send for repair':['reason','workshop','temp_plate','temp_make','temp_model','fuel_level','from_name','from_sap'],
+ 'Return from repair':['fuel_level','to_name','to_sap'],
+ 'Permanent replacement':['new_plate','new_make','new_model','new_odo','from_name','from_sap']};
+const HOPT=['route_no','fuel_level','from_name','from_sap','to_name','to_sap','reason','workshop','temp_plate','temp_make','temp_model','new_plate','new_make','new_model','new_odo'];
+function hKindShow(){const k=($('f_kind')||{}).value||'User change',v=vByPlate(($('f_plate')||{}).value||''),lease=isLease(v);
+ for(const f of HOPT){const el=$('f_'+f);if(!el)continue;let on=HFIELDS[k].includes(f);if(['temp_plate','temp_make','temp_model'].includes(f)&&!lease)on=false;if(f==='workshop'&&lease)on=false;el.closest('label').hidden=!on}
+ const h=$('hkindnote');if(h)h.textContent=k==='Send for repair'?(lease?`Lease vehicle (${v.company}): it goes to the leasing company. Enter the temporary vehicle they give, if any; after approval it is added as a temporary vehicle and its bills are booked on it until this vehicle comes back.`:'The vehicle goes to the workshop; after approval a workshop entry is opened.'):k==='Return from repair'?'The vehicle is back on the road; after approval its workshop entry is closed and any temporary vehicle goes back to the leasing company.':k==='Permanent replacement'?(lease?'The leasing company takes this vehicle back for good and gives the new vehicle below. After approval the old vehicle is marked Replaced and the new one joins the fleet in its place.':'Only lease vehicles (Al Bahar, Dollar, Abdul Malik) are replaced by the leasing company.'):'The vehicle goes from one user to another.'}
 function hWire(r){
+ {const k=$('f_kind');if(k&&!k.value)k.value='User change';if(k&&!$('hkindnote'))k.closest('label').insertAdjacentHTML('afterend','<p class="note" id="hkindnote" style="grid-column:1/-1;margin:0"></p>');if(k){k.addEventListener('change',hKindShow);$('f_plate').addEventListener('change',hKindShow);hKindShow()}}
  cur.h={dm:(Array.isArray(r.damages)?r.damages:[]).map(x=>({...x})),ph:Array.isArray(r.photos)?[...r.photos]:[],nb:[],urls:{}};
  hDrawDamage();hDrawPhotos();
  if(cur.h.ph.length)FK.signedUrls(sb,cur.h.ph).then(u=>{if(!cur||!cur.h)return;cur.h.urls=u;hDrawPhotos()});
