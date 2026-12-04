@@ -281,6 +281,7 @@ await test('vehicle handover: own depot only, damage marks and photos saved', as
   const openH = async (pg, plate) => { await pg.click(`tr[data-open]:has-text("${plate}")`); await pg.waitForTimeout(300); };
   await openH(a, '10001');
   ok(await a.locator('#frm button[type=submit]').count() === 0 && !(await a.locator('#f_to_name').isEditable()), 'admin can edit a handover');
+  ok(await a.locator('[data-hdel]').count() === 0, 'pending handover can be deleted');
   await a.waitForSelector('#hph [data-dlph]', { timeout: 5000 }).catch(() => {});
   ok(await a.locator('#hph [data-rmph^="o"]').count() === 0 && await a.locator('#hph [data-dlph]').count() >= 1, 'saved photos should have Download, not remove');
   await a.click('[data-hreturn]'); await a.waitForTimeout(100);
@@ -301,8 +302,37 @@ await test('vehicle handover: own depot only, damage marks and photos saved', as
   const a2 = await open(WEB, { data: sd3 }); await go(a2, 'handovers'); await openH(a2, '10001');
   await a2.click('[data-happrove]'); await a2.waitForTimeout(300);
   ok(await a2.evaluate(() => window.__DB.handovers.find(x => x.plate === '10001').status === 'Approved'), 'approve did not save');
+  await openH(a2, '10001'); await a2.click('[data-hdel]'); await a2.click('[data-hdel]'); await a2.waitForTimeout(300);
+  ok(await a2.evaluate(() => !window.__DB.handovers.some(x => x.plate === '10001')), 'admin could not delete an approved handover');
   await a2.close();
   await a.close();
+  return p;
+});
+await test('fuel: Lootah and petty cash Excel import, duplicates skipped, mileage tally', async () => {
+  const p = await open(WEB); await go(p, 'fuel');
+  const mon = await p.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); });
+  const d1 = mon.split('-').reverse().join('/').replace(/^/, '02/');
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Lootah statement'], ['Trans. Date', 'Vehicle No', 'Station', 'Qty (Ltr)', 'Total Amount', 'Odometer', 'Receipt No'],
+    [d1, 'DXB 10002', 'Lootah Al Quoz', 60, 171, 50500, 'L1'], [d1, '10003', 'ENOC Ajman', 40, 114, '', 'L2'], [d1, '77777', 'Lootah', 10, 28.5, '', 'L3'], ['', '', '', '', 313.5, '', 'Total']]), 'Statement');
+  const f = path.join(tmpdir(), 'lootah-test.xlsx'); XLSX.writeFile(wb, f);
+  await p.click('[data-fuelimp="Lootah credit"]').catch(() => {}); await p.setInputFiles('#fuelIn', f); await p.waitForTimeout(800);
+  ok((await p.textContent('#frm')).includes('New bills (2)') && (await p.textContent('#frm')).includes('77777'), 'fuel import preview wrong');
+  await p.click('[data-fuelapply]'); await p.waitForTimeout(500);
+  const rows = await p.evaluate(() => window.__DB.fuel.filter(x => x.ref === 'L1' || x.ref === 'L2'));
+  ok(rows.length === 2 && rows.every(r => r.mode === 'Lootah credit') && rows.find(r => r.ref === 'L2').vendor === 'ENOC', 'fuel bills not saved: ' + JSON.stringify(rows));
+  await p.setInputFiles('#fuelIn', f); await p.waitForTimeout(800);
+  ok((await p.textContent('#frm')).includes('New bills (0)') && (await p.textContent('#frm')).includes('skipped (2)'), 'reimport not skipped');
+  await p.click('#frm [data-close] >> nth=0');
+  const wb2 = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb2, XLSX.utils.aoa_to_sheet([['Date', 'Vehicle', 'Litres', 'Amount', 'Paid by', 'Station'], [d1, '10004', 20, 57, 'Ravi', 'Emarat Sharjah']]), 'Petty');
+  const f2 = path.join(tmpdir(), 'petty-test.xlsx'); XLSX.writeFile(wb2, f2);
+  await p.evaluate(() => { document.querySelector('[data-fuelimp="Petty cash"]').click(); }); await p.setInputFiles('#fuelIn', f2); await p.waitForTimeout(800);
+  await p.click('[data-fuelapply]'); await p.waitForTimeout(500);
+  const pc = await p.evaluate(() => window.__DB.fuel.find(x => x.paid_by === 'Ravi'));
+  ok(pc && pc.mode === 'Petty cash' && pc.vendor === 'Emarat', 'petty cash bill wrong: ' + JSON.stringify(pc));
+  ok((await p.textContent('main')).includes('Petty cash: 1 bill'), 'fuel totals by payment missing');
+  await go(p, 'mileage'); ok((await p.textContent('main')).includes('Fuel check'), 'mileage fuel check missing');
   return p;
 });
 await test('masters: password gate, add / rename / hide / delete, and selects use only masters', async () => {

@@ -95,6 +95,7 @@
     },
     storage: { from: () => ({
       upload: async (path, blob) => { if (!me()) return deny('not signed in'); D.__files[path] = blob.size || 1; return { data: { path }, error: null }; },
+      remove: async paths => { for (const p of paths) delete window.__DB.__files[p]; return { data: paths, error: null }; },
       createSignedUrls: async paths => ({ data: paths.map(p => ({ path: p, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })), error: null })
     }) },
     from: q,

@@ -191,7 +191,106 @@
       <p style="color:#666;font-size:10px;margin-top:14px">Entered by ${esc(h.entered_by || '')}</p></body></html>`;
   }
 
-  const api = { downloadPhoto, photoName, up, normDepot, plateFrom, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
+
+  /* ---------- fuel bills from Excel (Lootah credit statement or petty cash sheet) ---------- */
+  const FUEL_MODES = ['Lootah credit', 'Petty cash'];
+  const VENDORS = [[/lootah/i, 'Lootah'], [/enoc|eppco/i, 'ENOC'], [/adnoc/i, 'ADNOC'], [/emarat/i, 'Emarat']];
+  const vendorOf = s => { for (const [re, n] of VENDORS) if (re.test(String(s || ''))) return n; return null; };
+  const MON3 = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  const z2 = n => String(n).padStart(2, '0');
+  // Excel serial number, dd/mm/yyyy (UAE order), yyyy-mm-dd, "05-Dec-2026", "5 Dec 2026", with or without a time.
+  function fuelDate(v) {
+    if (v == null || v === '') return null;
+    if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${z2(v.getMonth() + 1)}-${z2(v.getDate())}`;
+    if (typeof v === 'number' || /^\d{5}(\.\d+)?$/.test(String(v).trim())) {
+      const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+v) * 864e5); if (isNaN(d) || +v < 30000 || +v > 80000) return null;
+      return `${d.getUTCFullYear()}-${z2(d.getUTCMonth() + 1)}-${z2(d.getUTCDate())}`;
+    }
+    const s = String(v).trim(); let m;
+    const yy = y => (y.length === 2 ? 2000 + +y : +y);
+    const ok = (y, mo, d) => (mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 2000 && y <= 2100 ? `${y}-${z2(mo)}-${z2(d)}` : null);
+    if ((m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return ok(+m[1], +m[2], +m[3]);
+    if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2}|\d{4})\b/))) return ok(yy(m[3]), +m[2], +m[1]);
+    if ((m = s.match(/^(\d{1,2})[-\s\/.]([a-z]{3})[a-z]*[-\s\/.,]+(\d{2}|\d{4})\b/i)) && MON3[m[2].toLowerCase()]) return ok(yy(m[3]), MON3[m[2].toLowerCase()], +m[1]);
+    if ((m = s.match(/^([a-z]{3})[a-z]*[\s-](\d{1,2}),?[\s-](\d{4})/i)) && MON3[m[1].toLowerCase()]) return ok(+m[3], MON3[m[1].toLowerCase()], +m[2]);
+    return null;
+  }
+  const numOf = v => { if (v == null || v === '') return null; if (typeof v === 'number') return v; const n = parseFloat(String(v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : null; };
+  // the fleet vehicle for a plate as written in a statement ("DXB A 64232", "64232", "AD-28190"); null when none or ambiguous
+  function fleetPlate(code, vehicles) {
+    const s = up(code).replace(/[^A-Z0-9]/g, ''); if (!s) return { v: null, why: 'empty' };
+    const vs = vehicles || [];
+    const ex = vs.find(x => up(x.plate).replace(/[^A-Z0-9]/g, '') === s); if (ex) return { v: ex };
+    const m = s.match(/(\d{3,6})(?!.*\d)/) || s.match(/(\d{3,6})/); if (!m) return { v: null, why: 'not in the fleet list' };
+    const hits = vs.filter(x => String(x.plate).replace(/\D/g, '') === m[1]);
+    return hits.length === 1 ? { v: hits[0] } : { v: null, why: hits.length ? 'more than one vehicle has number ' + m[1] : 'not in the fleet list' };
+  }
+  const FUEL_COLS = [
+    ['plate', /(plate|vehicle|veh\b|veh\.|reg(istration)?\b|reg\.? ?no|car no|truck no|fleet no)/i, /(type|model|make|group|depot|odo|km)/i],
+    ['date', /(date|day)/i, /(update|due|expiry)/i],
+    ['litres', /(lit(re|er)s?|ltrs?\b|qty|quantity|volume|gallons?)/i, /(price|rate)/i],
+    ['amount', /(total|amount|value|aed|net|cost|paid)/i, /(unit|rate|price ?\/|per lit|vat amount|^vat|discount|paid by)/i],
+    ['odo', /(odo|odometer|km|kilomet|mileage|meter reading|reading)/i, /(per|\/l)/i],
+    ['station', /(station|site|location|vendor|supplier|outlet|pump|merchant|company)/i, null],
+    ['paid_by', /(paid by|employee|driver|staff|person|name|requested by|claimed by)/i, /(station|site|vendor|product|item)/i],
+    ['ref', /(ref|receipt|invoice|bill|txn|transaction|voucher|slip|serial|doc)/i, /(date|amount|total)/i],
+    ['mode', /(payment|mode|paid through|pay type|method)/i, null],
+  ];
+  // aoa: rows of cells. opts: {vehicles, mode ('Lootah credit' | 'Petty cash'), existing: fuel rows already saved}
+  function parseFuelSheet(aoa, opts) {
+    opts = opts || {};
+    const rows = (aoa || []).map(r => (r || []).map(c => (c == null ? '' : c)));
+    const txt = r => r.map(c => String(c).trim());
+    // header: the first row naming a vehicle/plate column and an amount or litres column
+    let hi = -1;
+    for (let i = 0; i < Math.min(rows.length, 40); i++) {
+      const t = txt(rows[i]);
+      if (t.some(c => FUEL_COLS[0][1].test(c)) && t.some(c => FUEL_COLS[3][1].test(c) || FUEL_COLS[2][1].test(c))) { hi = i; break; }
+    }
+    if (hi < 0) return { rows: [], warnings: ['No heading row with a vehicle/plate column and an amount or litres column was found in the first 40 rows.'], cols: {} };
+    const head = txt(rows[hi]), cols = {}, used = new Set();
+    for (const [k, re, no] of FUEL_COLS) {
+      let best = -1, score = -1;
+      head.forEach((h, i) => {
+        if (!h || used.has(i) || !re.test(h) || (no && no.test(h))) return;
+        let sc = 1; if (k === 'amount' && /total/i.test(h)) sc = 3; else if (k === 'amount' && /amount/i.test(h)) sc = 2;
+        if (k === 'plate' && /plate/i.test(h)) sc = 3; if (k === 'date' && /^(trans(action)?\.? ?)?date/i.test(h)) sc = 3;
+        if (sc > score) { best = i; score = sc; }
+      });
+      if (best >= 0) { cols[k] = best; used.add(best); }
+    }
+    const warnings = [];
+    for (const k of ['plate', 'date', 'amount']) if (cols[k] == null) warnings.push(`No ${k === 'plate' ? 'vehicle / plate' : k} column found.`);
+    if (cols.plate == null || cols.date == null || cols.amount == null) return { rows: [], warnings, cols, head };
+    const seen = new Set((opts.existing || []).map(f => fuelKey(f)));
+    const out = [];
+    for (let i = hi + 1; i < rows.length; i++) {
+      const r = rows[i], g = k => (cols[k] == null ? '' : r[cols[k]]);
+      const raw = String(g('plate')).trim(); const amt = numOf(g('amount'));
+      if (!raw && amt == null) continue;
+      if (/^(grand )?total|sub ?total/i.test(raw) || (!raw && r.some(c => /^\s*(grand |sub ?)?total\b/i.test(String(c))))) continue;
+      const line = i + 1, rec = { line, raw };
+      const fp = fleetPlate(raw, opts.vehicles);
+      rec.plate = fp.v ? fp.v.plate : null; rec.depot = fp.v ? fp.v.depot || null : null;
+      rec.date = fuelDate(g('date')); rec.amount = amt; rec.litres = numOf(g('litres')); rec.odo = numOf(g('odo'));
+      const st = String(g('station')).trim(), pm = String(g('mode')).trim();
+      rec.mode = /petty|cash/i.test(pm) ? 'Petty cash' : /lootah|credit|card/i.test(pm) ? 'Lootah credit' : (opts.mode || 'Lootah credit');
+      rec.station = st || vendorOf(pm) || (rec.mode === 'Lootah credit' ? 'Lootah' : null);
+      rec.vendor = vendorOf(rec.station) || (rec.mode === 'Lootah credit' ? 'Lootah' : null);
+      rec.paid_by = String(g('paid_by')).trim() || null; rec.ref = String(g('ref')).trim() || null;
+      if (rec.odo != null && (rec.odo <= 0 || rec.odo > 2000000)) rec.odo = null;
+      if (!rec.plate) rec.problem = `${raw || '(blank)'}: ${fp.why}`;
+      else if (!rec.date) rec.problem = `date "${g('date')}" not understood`;
+      else if (rec.amount == null || rec.amount <= 0) rec.problem = 'no amount';
+      else if (seen.has(fuelKey(rec))) rec.dup = true;
+      if (!rec.problem && !rec.dup) seen.add(fuelKey(rec));
+      out.push(rec);
+    }
+    return { rows: out, warnings, cols: Object.fromEntries(Object.entries(cols).map(([k, i]) => [k, head[i]])), head };
+  }
+  // same vehicle, date, amount (to the fils) and bill number = the same bill
+  function fuelKey(f) { return [up(f.plate), String(f.date || '').slice(0, 10), Math.round((+f.amount || 0) * 100), up(f.ref || '')].join('|'); }
+  const api = { FUEL_MODES, vendorOf, fuelDate, fleetPlate, parseFuelSheet, fuelKey, downloadPhoto, photoName, up, normDepot, plateFrom, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
   g.FleetKit = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

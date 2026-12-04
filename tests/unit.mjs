@@ -86,4 +86,29 @@ const RS = globalThis.RepairSync;
   assert.ok(FK.handoverHtml({ plate: '11', date: '2026-12-01', damages: [{ x: 1, y: 1, type: 'Dent', note: '<b>x</b>' }], photos: [] }, {}, {}).includes('&lt;b&gt;x'));
   console.log('  ✓ Route availability and handover helpers');
 }
+{
+  const FK = globalThis.FleetKit;
+  const veh = [{ plate: '64232', depot: 'DIP' }, { plate: '28190', depot: 'Abu Dhabi' }, { plate: 'T 5501', depot: 'Logistics' }, { plate: '1234', depot: 'Ajman' }, { plate: 'AD 1234', depot: 'Abu Dhabi' }];
+  const aoa = [['Lootah Statement Nov 2026'], [], ['Trans. Date', 'Vehicle No', 'Station', 'Product', 'Qty (Ltr)', 'Unit Price', 'Total Amount', 'Odometer', 'Receipt No'],
+    [46340, 'DXB A 64232', 'LOOTAH Al Quoz', 'Diesel', 120.5, '2.85', '343.43', 101200, 'R1'],
+    ['05/12/2026', 'AD 28190', 'ENOC Musaffah', 'Diesel', '80', '2.85', 'AED 228.00', '', 'R2'],
+    ['5-Dec-2026', 'T5501', '', 'Diesel', 50, 2.85, 142.5, '', ''],
+    ['05/12/2026', '99999', 'x', '', 1, 1, 5, '', ''],
+    ['05/12/2026', 'SHJ 1234', 'ADNOC', '', 1, 1, 5, '', ''],
+    ['', '', '', '', '', 'Total', '713.93', '', '']];
+  const r = FK.parseFuelSheet(aoa, { vehicles: veh, mode: 'Lootah credit', existing: [{ plate: '28190', date: '2026-12-05', amount: 228, ref: 'R2' }] });
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.rows.length, 5, 'total row skipped');
+  assert.deepEqual([r.rows[0].plate, r.rows[0].date, r.rows[0].litres, r.rows[0].amount, r.rows[0].odo, r.rows[0].vendor], ['64232', '2026-11-14', 120.5, 343.43, 101200, 'Lootah']);
+  assert.equal(r.rows[1].dup, true, 'bill already saved is a duplicate');
+  assert.equal(r.rows[1].vendor, 'ENOC');
+  assert.equal(r.rows[2].plate, 'T 5501', 'trailer plate matched'); assert.equal(r.rows[2].station, 'Lootah', 'Lootah credit with no station');
+  assert.ok(r.rows[3].problem.includes('not in the fleet list'));
+  assert.ok(r.rows[4].problem.includes('more than one vehicle'), 'ambiguous number not guessed');
+  const pc = FK.parseFuelSheet([['Date', 'Vehicle', 'Litres', 'Amount', 'Paid by', 'Station'], ['01/12/2026', '64232', 40, 114, 'Ravi', 'Emarat Ajman'], ['01/12/2026', '64232', 40, 114, 'Ravi', 'Emarat Ajman']], { vehicles: veh, mode: 'Petty cash' });
+  assert.equal(pc.rows[0].mode, 'Petty cash'); assert.equal(pc.rows[0].paid_by, 'Ravi'); assert.equal(pc.rows[0].vendor, 'Emarat');
+  assert.equal(pc.rows[1].dup, true, 'same bill twice in one file');
+  assert.equal(FK.fuelDate('2026-12-05 10:30'), '2026-12-05'); assert.equal(FK.fuelDate('Dec 5, 2026'), '2026-12-05'); assert.equal(FK.fuelDate('31/02/x'), null);
+  console.log('  ✓ Fuel Excel import (Lootah and petty cash)');
+}
 console.log('Unit tests passed.');

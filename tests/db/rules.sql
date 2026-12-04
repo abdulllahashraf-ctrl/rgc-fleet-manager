@@ -235,6 +235,14 @@ set request.jwt.claims = '{"email":"first@test.local"}';
 update handovers set status = 'Approved' where id = 'hk2';
 do $$ begin assert (select driver from vehicles where plate = '40001') = 'Driver Two', 'resent handover approval did not apply';
   assert (select odo from vehicles where plate = '40001') >= 101600, 'resent handover odometer not applied'; end $$;
+-- admin deletes approved/returned handovers only; a pending one stays; the vehicle keeps what the approval set
+reset role; set request.jwt.claims = '{}';
+insert into handovers (id, date, plate, depot, to_name, status) values ('hk3', current_date, '40001', 'Sharjah', 'X', 'Pending approval');
+set role authenticated; set request.jwt.claims = '{"email":"first@test.local"}';
+delete from handovers where id in ('hk2', 'hk3');
+do $$ begin assert not exists (select 1 from handovers where id = 'hk2'), 'admin could not delete an approved handover';
+  assert exists (select 1 from handovers where id = 'hk3'), 'admin deleted a pending handover';
+  assert (select driver from vehicles where plate = '40001') = 'Driver Two', 'delete changed the vehicle'; end $$;
 reset role;
 
 select 'All database rule tests passed.' as result;

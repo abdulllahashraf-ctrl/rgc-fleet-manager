@@ -365,7 +365,7 @@ function handSheet(h){
  <label>Damage · tap the drawing where it is</label><div id="mdiag" class="card" style="padding:6px;margin:0"></div><div id="mdmg"></div>
  <label>Photos</label><div id="mph"></div>
  ${h.id?`<p class="note">${hSt(h)==='Approved'?`<b>Approved</b>${h.approved_by?' by '+esc(h.approved_by):''}. Driver and odometer updated.`:hSt(h)==='Returned'?`<b>Returned</b> by the admin${h.return_note?': '+esc(h.return_note):''}. ${MADMIN?'Waiting for the coordinator to correct it.':'Correct the details and send it for approval again.'}`:`<b>Waiting for approval.</b> ${MADMIN?'Check the photos, damage marks and odometer, then approve it or return it with a reason.':'The driver and odometer are updated once an admin approves it.'}`}</p>`:''}
- <div class="acts">${MH.ro?'':'<button class="b acc" type="submit">Send for approval</button>'}${h.id&&MADMIN&&hSt(h)==='Pending approval'?'<button class="b acc" type="button" data-mapprove>Approve</button><label>Reason, if returning<input id="mretnote" data-keep></label><button class="b" type="button" data-mreturn>Return to coordinator</button>':''}${h.id?'<button class="b" type="button" data-hprint>Print / PDF</button>':''}<button class="b" type="button" data-close>${MH.ro?'Close':'Cancel'}</button></div></form>`);
+ <div class="acts">${MH.ro?'':'<button class="b acc" type="submit">Send for approval</button>'}${h.id&&MADMIN&&hSt(h)==='Pending approval'?'<button class="b acc" type="button" data-mapprove>Approve</button><label>Reason, if returning<input id="mretnote" data-keep></label><button class="b" type="button" data-mreturn>Return to coordinator</button>':''}${h.id?'<button class="b" type="button" data-hprint>Print / PDF</button>':''}${h.id&&MADMIN&&['Approved','Returned'].includes(h.status)?'<button class="b" type="button" data-mhdel>Delete handover</button>':''}<button class="b" type="button" data-close>${MH.ro?'Close':'Cancel'}</button></div></form>`);
  mhDraw();$('mph').innerHTML=mhPh();if(MH.ro)$('fhand').querySelectorAll('input,select,textarea').forEach(x=>{if(!x.closest('#mph')&&x.dataset.keep===undefined)x.disabled=true});
  if(MH.ph.length)FK.signedUrls(sb,MH.ph).then(u=>{if(!MH)return;MH.urls=u;const e=$('mph');if(e)e.innerHTML=mhPh()});
  $('h_plate').addEventListener('change',()=>{const v=vBy($('h_plate').value);$('h_dep').textContent=v?[v.depot,v.model].filter(Boolean).join(' · '):'Not in the fleet list';
@@ -484,6 +484,11 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.hprint!==undefined)await printHand();
  else if(t.dataset.mdl!==undefined&&MH){const i=+t.dataset.mdl;try{await FK.downloadPhoto(MH.urls[MH.ph[i]],FK.photoName(MH.rec,i))}catch(_){toast('Could not download the photo.')}}
  else if(t.dataset.mdlall!==undefined&&MH){for(let i=0;i<MH.ph.length;i++){const u=MH.urls[MH.ph[i]];if(u)try{await FK.downloadPhoto(u,FK.photoName(MH.rec,i))}catch(_){}}}
+ else if(t.dataset.mhdel!==undefined&&MH&&MADMIN){
+  if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Tap again to delete (cannot be undone)';return}
+  t.disabled=true;const h=MH.rec;const {error}=await sb.from('handovers').delete().eq('id',h.id);if(error){t.disabled=false;toast('Could not delete: '+error.message);return}
+  if(Array.isArray(h.photos)&&h.photos.length)try{await sb.storage.from(FK.BUCKET).remove(h.photos)}catch(_){}
+  S.handovers=S.handovers.filter(x=>x.id!==h.id);MH=null;closeSheet();render();toast(`Handover of ${h.plate} deleted.`)}
  else if(t.dataset.mreturn!==undefined&&MH&&MADMIN){const note=($('mretnote').value||'').trim();if(!note){toast('Write the reason for returning it, so the coordinator knows what to correct.');$('mretnote').focus();return}
   t.disabled=true;const id=MH.rec.id,pl=MH.rec.plate;const {error}=await sb.from('handovers').update({status:'Returned',return_note:note}).eq('id',id);if(error){t.disabled=false;toast('Could not return: '+error.message);return}
   const h=S.handovers.find(x=>x.id===id);if(h){h.status='Returned';h.return_note=note}MH=null;closeSheet();render();toast(`Handover of ${pl} returned to the coordinator.`)}
