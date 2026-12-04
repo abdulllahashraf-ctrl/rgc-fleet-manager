@@ -8,8 +8,9 @@
 --   Permanent replacement the leasing company replaces a lease vehicle for good: the old one becomes "Replaced",
 --                         the new one joins the fleet in its place, so the vehicle count stays the same.
 -- Temporary, Returned and Replaced vehicles are not counted in the fleet (like Sold).
--- Expense lock: while a temporary vehicle replaces a lease vehicle, bills are booked on the temporary vehicle only;
--- the original takes bills again from the day it comes back. (The handover and return days take both.)
+-- Expense lock: while a temporary vehicle replaces a lease vehicle, fuel and running expenses are booked on the temporary
+-- vehicle only; the original takes them again from the day it comes back. (The handover and return days take both.)
+-- Workshop jobs and the original's own permit, renewal, passing or fine costs are not locked.
 -- Run once in Supabase: SQL Editor -> New query -> paste -> Run. Safe to run again.
 
 alter table public.handovers add column if not exists kind text not null default 'User change';
@@ -187,6 +188,10 @@ begin
   if p is null or d is null then return new; end if;
   if coalesce(auth.jwt() ->> 'email', '') = '' and coalesce(auth.jwt() ->> 'role', '') not in ('authenticated', 'anon') then return new; end if;
   select * into sw from public.vehicle_swaps where upper(btrim(original_plate)) = p and from_date < d and (to_date is null or d < to_date) limit 1;
+  -- costs of the original itself (its permit, renewal or passing fee) still go on the original while it is away
+  if found and tg_table_name = 'expenses' and (to_jsonb(new) ->> 'category') in ('Permit', 'Vehicle Renewal', 'Vehicle Passing', 'Vehicle Transfer', 'Vehicle Cancellation', 'Traffic Fine') then
+    return new;
+  end if;
   if found then
     raise exception 'Vehicle % was with the leasing company on % (temporary vehicle %). Book this on %.', new.plate, to_char(d, 'DD Mon YYYY'), sw.temp_plate, sw.temp_plate;
   end if;
@@ -204,7 +209,8 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['fuel', 'expenses', 'jobs', 'tyres', 'tyre_events'] loop
+  if to_regclass('public.jobs') is not null then execute 'drop trigger if exists swap_guard on public.jobs'; end if; -- workshop jobs belong to the vehicle repaired
+  foreach t in array array['fuel', 'expenses', 'tyres', 'tyre_events'] loop
     if to_regclass('public.' || t) is null then continue; end if;
     execute format('drop trigger if exists swap_guard on public.%I', t);
     execute format('create trigger swap_guard before insert or update of plate, date on public.%I for each row execute function public.swap_guard()', t);

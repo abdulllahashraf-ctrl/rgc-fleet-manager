@@ -269,6 +269,7 @@ do $$ begin
   begin insert into fuel (plate, date, amount) values ('50001', current_date - 5, 100); raise exception 'fuel booked on the original while away';
   exception when raise_exception then if sqlerrm not like '%Book this on TMP 900%' then raise; end if; end;
 end $$;
+insert into expenses (plate, date, category, amount) values ('50001', current_date - 5, 'Vehicle Passing', 200);
 -- return
 set request.jwt.claims = '{"email":"shj@test.local"}';
 insert into handovers (id, date, plate, depot, kind, odo) values ('lh2', current_date - 2, '50001', 'Sharjah', 'Return from repair', 120400);
