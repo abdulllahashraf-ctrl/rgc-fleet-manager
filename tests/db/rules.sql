@@ -19,6 +19,15 @@ do $$ begin
   exception when insufficient_privilege then null; end;
 end $$;
 update vehicles set status = 'In workshop', odo = 1000 where plate = '30001';
+-- the app saves with upsert: an existing vehicle's odometer / status must go through, other fields must not
+insert into vehicles (id, plate, odo) values ((select id from vehicles where plate = '30001'), '30001', 1500)
+  on conflict (id) do update set odo = excluded.odo;
+do $$ begin assert (select odo from vehicles where plate = '30001') = 1500, 'coordinator upsert of odometer failed'; end $$;
+do $$ begin
+  begin insert into vehicles (id, plate, depot) values ((select id from vehicles where plate = '30001'), '30001', 'Elsewhere')
+    on conflict (id) do update set depot = excluded.depot; raise exception 'coordinator changed depot via upsert';
+  exception when insufficient_privilege then null; end;
+end $$;
 do $$ begin assert (select status from vehicles where plate = '30001') = 'In workshop', 'coordinator could not change status'; end $$;
 do $$ begin
   begin insert into vehicles (id, plate) values ('c1', '39999'); raise exception 'coordinator added a vehicle';

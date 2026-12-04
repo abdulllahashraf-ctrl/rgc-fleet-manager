@@ -973,7 +973,7 @@ $('frm').addEventListener('submit',async e=>{
   if(!depAllowed(rec.depot)){toast(`${v.plate} belongs to ${rec.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`);return}
   if(rec.route_no&&!S.routes.some(x=>String(x.route_no)===rec.route_no)){toast(`Route ${rec.route_no} is not on the route list.`);return}
   rec.damages=cur.h.dm.map(d=>({x:d.x,y:d.y,type:d.type||'Other',note:(d.note||'').trim()}));
-  if(!rec.id)rec.id=(crypto.randomUUID?crypto.randomUUID():newId());
+  if(!rec.id)rec.id=cur.rec.id=(crypto.randomUUID?crypto.randomUUID():newId()); // a retried Save updates the same handover
   if(cur.h.nb.length){if(btn)btn.disabled=true;try{const paths=await FK.uploadPhotos(sb,rec.id,cur.h.nb.map(b=>b.blob));cur.h.ph.push(...paths);cur.h.nb=[]}catch(err){if(btn)btn.disabled=false;toast('Could not upload photos: '+(err.message||err));return}}
   rec.photos=[...cur.h.ph];
   try{await put('handovers',rec);if(num(rec.odo)>num(v.odo))await put('vehicles',{...v,odo:num(rec.odo)});$('dlg').close();toast(`Handover of ${v.plate} saved.`)}catch(_){if(btn)btn.disabled=false}

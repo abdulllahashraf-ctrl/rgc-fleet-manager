@@ -265,6 +265,7 @@ await test('vehicle handover: own depot only, damage marks and photos saved', as
   ok(h && h.depot === 'North' && h.damages.length === 1 && h.damages[0].note === 'Rear shutter dent' && h.photos.length === 1 && h.to_sap === 'S123', 'handover not saved: ' + JSON.stringify(h));
   ok(await p.evaluate(p0 => !!window.__DB.__files[p0], h.photos[0]), 'photo not uploaded');
   ok(await p.evaluate(() => window.__DB.vehicles.find(v => v.plate === '10001').odo === 120000), 'vehicle odometer not updated');
+  ok(await p.evaluate(() => window.__DB.handovers.filter(x => x.plate === '10001').length === 1), 'duplicate handover saved');
   await p.click('[data-add=handovers]'); await p.fill('#f_plate', '10002'); await p.fill('#f_to_name', 'X'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
   ok((await p.textContent('#tmsg')).includes('belongs to South'), 'other depot handover not blocked');
   return p;

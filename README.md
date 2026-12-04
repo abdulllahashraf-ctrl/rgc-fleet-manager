@@ -36,6 +36,7 @@ The phone version is at `…/rgc-fleet-manager/m/` (also linked as **Mobile app*
 13. New query again, paste all of `supabase/15_masters.sql`, tap **Run** (Masters: depots, permit types, expense categories and workshops; only admins change vehicles and master lists).
 14. New query again, paste `supabase/16_no_vehicle_delete.sql`, tap **Run** (vehicles can never be deleted; set them to Sold instead).
 15. New query again, paste `supabase/17_photo_upload_fix.sql`, tap **Run** (lets handover photos upload).
+16. New query again, paste `supabase/18_vehicle_guard_fix.sql`, tap **Run** (coordinators can update status and odometer).
 
 All files are safe to run again; nothing is duplicated.
 
