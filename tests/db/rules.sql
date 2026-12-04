@@ -110,6 +110,14 @@ do $$ begin
   begin perform public.set_route_day(current_date, '[{"route_no":"101","plate":"30004"}]'); raise exception 'vehicle on two depots'' routes accepted';
   exception when unique_violation then null; end;
 end $$;
+-- a coordinator cannot put another depot's vehicle on their route (admin must move the vehicle first)
+set request.jwt.claims = '{"email":"first@test.local"}';
+insert into vehicles (id, plate, type, status, depot) values ('t6', '30006', 'Truck', 'Active', 'Abu Dhabi');
+set request.jwt.claims = '{"email":"shj@test.local"}';
+do $$ begin
+  begin perform public.set_route_day(current_date, '[{"route_no":"101","plate":"30006"}]'); raise exception 'another depot''s vehicle accepted on a coordinator route';
+  exception when insufficient_privilege then null; end;
+end $$;
 -- capacity: a 1-vehicle route cannot take 2 through direct inserts either
 set request.jwt.claims = '{"email":"first@test.local"}';
 do $$ begin

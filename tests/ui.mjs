@@ -211,14 +211,19 @@ await test('route day sheet: coordinator fills own depot, duplicates blocked, sw
   const p = await open(WEB, { email: 'north@test.local' }); await go(p, 'routes');
   const inp = r => p.locator(`input.rdp[data-r="${r}"]`).first();
   ok(await p.inputValue('#rdep') === 'North', 'depot not defaulted to own depot'); await p.selectOption('#rdep', ''); await p.waitForTimeout(150);
-  ok(!(await inp('R1').isDisabled()) && await inp('R3').isDisabled(), 'depot limits on inputs wrong');
+  ok(!(await inp('R1').isDisabled()) && await p.locator('input.rdp[data-r="R3"]').count() === 0, 'coordinator sees another depot\'s routes');
+  ok(!(await p.textContent('#rdep')).includes('South'), 'depot list shows other depots');
   await p.click('[data-rdcopy]'); await p.waitForTimeout(150);
   ok(await inp('R1').inputValue() === '10001' && await inp('R2').inputValue() === '10004', 'copy previous day failed');
   await inp('R2').fill('10001'); await p.waitForTimeout(100);
-  ok((await p.textContent('[data-rst="R2"]')).includes('also on route R1'), 'duplicate not flagged');
+  ok((await p.textContent('[data-rst="R2"]')).includes('already assigned to route R1'), 'duplicate not flagged');
   await p.click('[data-rdsave]'); await p.waitForTimeout(200);
   ok((await p.textContent('#tmsg')).includes('Duplicate'), 'duplicate save not blocked');
   ok(await p.evaluate(() => window.__DB.route_days.length === 3), 'duplicate was saved');
+  await inp('R2').fill('10002'); await p.waitForTimeout(100);
+  ok((await p.textContent('[data-rst="R2"]')).includes('ask an admin'), 'other depot vehicle not flagged');
+  await p.click('[data-rdsave]'); await p.waitForTimeout(200);
+  ok((await p.textContent('#tmsg')).includes('Ask an admin'), 'other depot vehicle save not blocked');
   await inp('R2').fill('10007'); await p.click('[data-rdsave]'); await p.waitForTimeout(250);
   const today = await p.evaluate(() => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; });
   ok(await p.evaluate(t => window.__DB.route_days.filter(d => d.date === t).map(d => d.route_no + ':' + d.plate).sort().join(), today) === 'R1:10001,R2:10007', 'day sheet not saved');
@@ -341,7 +346,9 @@ await test('coordinator sees only vehicles of their depots and no Masters', asyn
   const deps = await p.evaluate(() => [...document.querySelectorAll('main tbody tr')].map(tr => tr.textContent));
   ok(deps.length === 8 && deps.every(t => t.includes('North')), 'coordinator sees other depots: ' + deps.length);
   ok(!(await p.textContent('#nav')).includes('Masters'), 'coordinator sees Masters menu');
-  await go(p, 'm_vehicles'); ok((await p.textContent('main')).includes('Only admins'), 'coordinator can open Masters');
+  const nv = await p.textContent('#nav'); ok(!nv.includes('Costs') && !nv.includes('Reports') && !nv.includes('Expenses'), 'coordinator sees costs menu: ' + nv);
+  await go(p, 'm_vehicles'); ok(await p.locator('#mlock, form[data-madd]').count() === 0, 'coordinator can open Masters');
+  await go(p, 'expenses'); ok(!(await p.textContent('main')).includes('AED'), 'coordinator can open expenses');
   return p;
 });
 await test('change password: checks the current one, then the new one works', async () => {
@@ -386,7 +393,11 @@ await test('mobile: route day sheet with duplicate check, and a handover with da
   ok(await p.inputValue('#mrdep') === 'North', 'mobile depot default');
   await p.click('[data-mcopy]'); await p.waitForTimeout(150);
   await p.locator('input.mrp[data-r="R2"]').fill('10001'); await p.waitForTimeout(100);
-  ok((await p.textContent('[data-mst="R2"]')).includes('also on route R1'), 'mobile duplicate not flagged');
+  ok((await p.textContent('[data-mst="R2"]')).includes('already assigned to route R1'), 'mobile duplicate not flagged');
+  ok(await p.locator('input.mrp[data-r="R3"]').count() === 0, 'mobile coordinator sees another depot\'s routes');
+  await p.click('nav a[href="#more"]'); await p.waitForTimeout(150); ok(!(await p.textContent('main')).includes('AED'), 'mobile coordinator sees costs on More');
+  await p.click('nav a[href="#home"]'); await p.waitForTimeout(150); ok(!(await p.textContent('main')).includes('AED'), 'mobile coordinator sees costs on Home');
+  await p.click('nav a[href="#routes"]'); await p.waitForTimeout(150);
   await p.click('[data-msave]'); await p.waitForTimeout(200);
   ok(await p.evaluate(() => window.__DB.route_days.length === 3), 'mobile saved a duplicate');
   await p.locator('input.mrp[data-r="R2"]').fill('10004'); await p.click('[data-msave]'); await p.waitForTimeout(250);

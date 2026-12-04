@@ -165,7 +165,7 @@ async function loadAll(){
  $('sync').textContent='Loading…';
  {const t=await sb.from('team').select('*').eq('email',ME).maybeSingle();TEAMME=t.data||null;MADMIN=!!TEAMME&&(TEAMME.role==='admin'||TEAMME.role===undefined)}
  for(const k in S){let all=[],from=0,bad=false;for(;;){let qq=sb.from(k).select('*');if(k==='route_days')qq=qq.gte('date',RD_FROM);const {data,error}=await qq.range(from,from+999);if(error){if(REQUIRED.includes(k))throw error;bad=true;break}all=all.concat(data);if(data.length<1000)break;from+=1000}S[k]=bad?[]:all}
- scopeToDepots();
+ scopeToDepots();if(!MADMIN)for(const k of COSTT)if(S[k])S[k]=[];
  $('sync').textContent='Live';render();
 }
 function subscribe(){
@@ -199,7 +199,7 @@ function vHome(){
  const pct=f.length?Math.round(act/f.length*1000)/10:0,al=alerts();
  const deps={};for(const v of f){const g=grp(v)||'Not set';const o=deps[g]??={n:0,d:0};o.n++;if(isDown(v))o.d++}
  const dl=Object.entries(deps).sort((a,b)=>b[1].n-a[1].n);
- const mc=f.reduce((s,v)=>s+costOf(v.plate,MON).total,0);
+ const mc=MADMIN?f.reduce((s,v)=>s+costOf(v.plate,MON).total,0):0;
  const longest=S.repairs.filter(r=>!r.out_at).sort((a,b)=>wsDays(b)-wsDays(a)).slice(0,4);
  return `<p class="sub">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</p><h1>${pct}% of the fleet is active</h1>
  <div class="card"><div class="split"><button class="tile" style="border:0;padding:0;min-height:0;background:none" data-go="vehicles" data-st="active"><div class="big">${act}</div><div class="lbl">Active</div></button><button class="tile" style="border:0;padding:0;min-height:0;background:none;text-align:right" data-go="vehicles" data-st="down"><div class="big hot">${down.length}</div><div class="lbl">Not active</div></button></div>
@@ -209,7 +209,7 @@ function vHome(){
   <button class="tile ${al.late.length?'hot':''}" data-go="workshop"><b>${al.late.length}</b><span class="lbl">Workshop deliveries late</span></button>
   <button class="tile ${al.over.length?'hot':''}" data-go="alerts"><b>${al.over.length}</b><span class="lbl">Renewals overdue</span></button>
   <button class="tile" data-go="alerts"><b>${al.soon.length}</b><span class="lbl">Renewals in 30 days</span></button>
-  <button class="tile" data-go="more"><b style="font-size:20px">${esc(aed(mc))}</b><span class="lbl">Fleet cost this month</span></button>
+  ${MADMIN?`<button class="tile" data-go="more"><b style="font-size:20px">${esc(aed(mc))}</b><span class="lbl">Fleet cost this month</span></button>`:`<button class="tile ${S.handovers.some(h=>h.status==='Returned')?'hot':''}" data-go="handover"><b>${S.handovers.filter(h=>h.status==='Returned').length}</b><span class="lbl">Handovers returned to correct</span></button>`}
  </div>
  ${longest.length?`<h2>Longest in workshop</h2><div class="list">${longest.map(r=>repItem(r)).join('')}</div>`:''}
  <h2>By depot</h2><div class="card">${dl.map(([g,o])=>`<div class="row"><span>${esc(g)}</span><span class="track"><i style="width:${(o.n-o.d)/o.n*100}%;background:var(--ink)"></i><i style="width:${o.d/o.n*100}%;background:var(--acc)"></i></span><span class="n">${o.n-o.d}/${o.n}${o.d?` <span class="hot">−${o.d}</span>`:''}</span></div>`).join('')}</div>`;
@@ -248,6 +248,10 @@ function vAlerts(){
  return `<h1>Alerts</h1><p class="sub">Everything that needs action, most urgent first.</p>${body||'<div class="empty" style="margin-top:16px">Nothing needs action.</div>'}`;
 }
 function vMore(){
+ if(!MADMIN)return `<h1>More</h1>
+ <h2>Full system</h2><div class="list"><a class="item" href="../#dashboard" style="text-decoration:none"><span class="m"><span class="t">Open the web app</span><span class="s" style="display:block">Vehicles, under repair, routes and handovers on a bigger screen</span></span></a></div>
+ <h2>Account</h2><div class="card"><div class="kv"><dt>Signed in as</dt><dd>${esc(ME)}</dd></div><div class="acts"><button class="b" data-chpw>Change password</button><button class="b" data-signout>Sign out</button></div></div>
+ <p class="note">To install: on iPhone tap Share, then Add to Home Screen. On Android tap the menu, then Install app or Add to Home screen.</p>`;
  const f=fleet(),rows=f.map(v=>({v,c:costOf(v.plate,MON)})).filter(x=>x.c.total>0).sort((a,b)=>b.c.total-a.c.total);
  const t=k=>rows.reduce((s,x)=>s+x.c[k],0);
  const ml=new Date(MON+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long'});
@@ -272,9 +276,11 @@ const savedFor=(date,rno)=>S.route_days.filter(x=>x.date===date&&String(x.route_
 const curFor=(date,r)=>{const d=RDR[date]&&RDR[date][r.route_no],s=savedFor(date,r.route_no);return Array.from({length:r.max_vehicles||1},(_,i)=>FK.up(d?d[i]:s[i]))};
 const rChanged=(date,r)=>!!(RDR[date]&&RDR[date][r.route_no])&&curFor(date,r).filter(Boolean).sort().join()!==savedFor(date,r.route_no).filter(Boolean).sort().join();
 function dayEntries(date){const out=[];for(const r of actR())for(const p of curFor(date,r))if(p)out.push({route_no:r.route_no,plate:p});return out}
-const shownR=()=>actR().filter(r=>!RV.dep||r.depot===RV.dep);
+const shownR=()=>actR().filter(r=>depOk(r.depot)&&(!RV.dep||r.depot===RV.dep));
+// a coordinator may only put vehicles of their own depots on a route; a vehicle under the wrong depot is moved by an admin in Masters
+const otherDep=p=>{if(MADMIN||!myDeps().length||!p)return null;const v=fleetAll().find(x=>FK.up(x.plate)===FK.up(p));return v&&v.depot&&!myDeps().includes(v.depot)?v:null};
 function mStatus(iss,date,r){const ps=curFor(date,r).filter(Boolean),m=[];let l='';
- for(const p of ps){if(iss.dup[p]){m.push(`${p} also on route ${iss.dup[p].filter(x=>String(x)!==String(r.route_no)).join(', ')}`);l='hot'}else if(iss.unknown.includes(p)){m.push(`${p} not in fleet list`);l='hot'}else if(iss.down[p]){m.push(`${p} ${iss.down[p].toLowerCase()}`);l=l||'warn'}}
+ for(const p of ps){if(iss.dup[p]){m.push(`${p} already assigned to route ${iss.dup[p].filter(x=>String(x)!==String(r.route_no)).join(', ')}`);l='hot'}else if(iss.unknown.includes(p)){m.push(`${p} not in fleet list`);l='hot'}else if(otherDep(p)){m.push(`${p} is under ${otherDep(p).depot}; ask an admin to change its depot`);l='hot'}else if(iss.down[p]){m.push(`${p} ${iss.down[p].toLowerCase()}`);l=l||'warn'}}
  if(iss.over[r.route_no]){m.push('Too many vehicles');l='hot'}
  return ps.length?{t:m.join(' · ')||'OK',l:l||'ok'}:{t:'No vehicle',l:''}}
 function mSummary(date){const rs=shownR(),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll()),cov=rs.filter(r=>curFor(date,r).some(Boolean)).length,nd=Object.keys(iss.dup).length,dirty=rs.filter(r=>rChanged(date,r)).length;
@@ -282,7 +288,7 @@ function mSummary(date){const rs=shownR(),iss=FK.routeIssues(dayEntries(date),S.
 function vRoutes(){
  if(RV.date===null)RV.date=today();if(RV.dep===null){const md=myDeps();RV.dep=!MADMIN&&md.length===1?md[0]:''}
  const deps=[...new Set(S.routes.map(r=>r.depot).filter(Boolean))].sort();
- const top=`<h1>Routes</h1><div class="chips"><button class="chip" data-mmode="day" aria-pressed="${RV.mode==='day'}">Day sheet</button><button class="chip" data-mmode="month" aria-pressed="${RV.mode==='month'}">This month</button><select id="mrdep" style="width:auto;min-height:38px;border-radius:20px;padding:0 12px;flex:none" aria-label="Depot"><option value="">All depots</option>${deps.map(d=>`<option ${RV.dep===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`;
+ const top=`<h1>Routes</h1><div class="chips"><button class="chip" data-mmode="day" aria-pressed="${RV.mode==='day'}">Day sheet</button><button class="chip" data-mmode="month" aria-pressed="${RV.mode==='month'}">This month</button><select id="mrdep" style="width:auto;min-height:38px;border-radius:20px;padding:0 12px;flex:none" aria-label="Depot"><option value="">${MADMIN||!myDeps().length?'All depots':'All my depots'}</option>${deps.filter(depOk).map(d=>`<option ${RV.dep===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`;
  if(!S.routes.length)return top+'<div class="empty">No routes yet. An admin loads the route list in the web app (Route availability → Route list).</div>';
  if(RV.mode==='month')return top+vRouteMonth();
  const date=RV.date,rs=shownR(),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll()),ed=rs.some(r=>depOk(r.depot));
@@ -301,6 +307,7 @@ function mrApply(){const date=RV.date,d=RDR[date]=RDR[date]||{};
 async function mrSave(btn){mrApply();const date=RV.date,rs=shownR().filter(r=>depOk(r.depot)&&rChanged(date,r));
  if(!rs.length){toast('No changes to save.');return}
  const iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());if(iss.blocking){const p=Object.keys(iss.dup)[0];toast(p?`Duplicate: ${p} is on routes ${iss.dup[p].join(' and ')}.`:iss.unknown.length?`${iss.unknown[0]} is not in the fleet list.`:'A route has too many vehicles.');return}
+ {const bad=rs.flatMap(r=>curFor(date,r).filter(Boolean)).find(otherDep);if(bad){toast(`${bad} is under ${otherDep(bad).depot} in the vehicle list. Ask an admin to change its depot in Masters, then save.`);return}}
  const rows=[];for(const r of rs){const ps=curFor(date,r).filter(Boolean);if(ps.length)ps.forEach(p=>rows.push({route_no:r.route_no,plate:p}));else rows.push({route_no:r.route_no,plate:''})}
  btn.disabled=true;const {error}=await sb.rpc('set_route_day',{p_date:date,p_rows:rows});btn.disabled=false;
  if(error){toast(error.message.replace(/^.*?Duplicate:/,'Duplicate:'));return}
@@ -312,7 +319,7 @@ function mrCopy(){mrApply();const date=RV.date,prev=[...new Set(S.route_days.map
   if(!ps.length)continue;ps.forEach(p=>used.add(p));d[r.route_no]=ps;n++}
  render();toast(n?`Filled ${n} routes. Check, then Save.`:'Nothing to fill.')}
 function vRouteMonth(){
- const m=RV.month,rs=S.routes.filter(r=>!RV.dep||r.depot===RV.dep),keep=new Set(rs.map(r=>String(r.route_no)));
+ const m=RV.month,rs=S.routes.filter(r=>depOk(r.depot)&&(!RV.dep||r.depot===RV.dep)),keep=new Set(rs.map(r=>String(r.route_no)));
  const old=m+'-01'<RD_FROM,rep=old?null:FK.monthReport(S.route_days.filter(d=>keep.has(String(d.route_no))),rs,m);
  const ml=new Date(m+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
  return `<label class="lbl" for="mrmon">Month</label><input id="mrmon" type="month" value="${esc(m)}" max="${MON}">
@@ -324,11 +331,12 @@ function vRouteMonth(){
 
 /* ---------- vehicle handover (mobile) ---------- */
 let ALLV=[],SCOPE=null;const fleetAll=()=>ALLV.length?ALLV:S.vehicles;
+const COSTT=['jobs','fuel','expenses','fines','tyres','tyre_events'];
 const PLATE_TABLES=['repairs','jobs','fuel','fines','documents','expenses','tyres','tyre_events','odometer','handovers'];
 function scopeToDepots(){ALLV=S.vehicles.slice();SCOPE=null;const md=myDeps();if(MADMIN||!md.length)return;
  S.vehicles=S.vehicles.filter(v=>md.includes(v.depot));SCOPE=new Set(S.vehicles.map(v=>FK.up(v.plate)));
  for(const k of PLATE_TABLES)if(S[k])S[k]=S[k].filter(r=>!r.plate||SCOPE.has(FK.up(r.plate)))}
-const inScope=(k,r)=>!SCOPE||(k==='vehicles'?myDeps().includes(r.depot):!PLATE_TABLES.includes(k)||!r.plate||SCOPE.has(FK.up(r.plate)));
+const inScope=(k,r)=>(MADMIN||!COSTT.includes(k))&&(!SCOPE||(k==='vehicles'?myDeps().includes(r.depot):!PLATE_TABLES.includes(k)||!r.plate||SCOPE.has(FK.up(r.plate))));
 const handFleet=()=>fleet().filter(v=>depOk(v.depot));
 const hSt=h=>h.status||'Pending approval';
 function vHandover(){
@@ -393,7 +401,7 @@ function closeSheet(){$('sheet').hidden=true;document.body.style.overflow='';ren
 function vehSheet(v,focusRep){
  const r=openRep(v.plate),P=String(v.plate).toUpperCase(),is=x=>String(x.plate).toUpperCase()===P;
  const docs=[...Object.keys(KINDS).filter(k=>v[k]).map(k=>({kind:KINDS[k],date:v[k]})),...S.documents.filter(is).map(x=>({kind:x.doc_type+(x.doc_no?' · '+x.doc_no:''),date:x.expiry}))].sort((a,b)=>String(a.date).localeCompare(String(b.date)));
- const c=costOf(v.plate,MON),od=S.odometer.filter(is).sort((a,b)=>b.month.localeCompare(a.month))[0];
+ const c=MADMIN?costOf(v.plate,MON):{total:0},od=S.odometer.filter(is).sort((a,b)=>b.month.localeCompare(a.month))[0];
  const odKm=od&&od.start_km!=null&&od.end_km!=null?num(od.end_km)-num(od.start_km):null;
  const hist=[...S.repairs.filter(x=>is(x)&&x.out_at).map(x=>[ld(x.in_at),`Workshop: ${x.complaint||x.workshop||''} (${durTxt(new Date(x.out_at)-new Date(x.in_at))})`]),...S.jobs.filter(is).map(x=>[x.date,`${x.kind||'Job'}: ${x.description||x.vendor||''}`]),...S.expenses.filter(is).map(x=>[x.date,`${x.category||'Expense'} ${x.sub_category?'· '+x.sub_category:''} · ${aed(x.amount)}`])].sort((a,b)=>String(b[0]).localeCompare(String(a[0]))).slice(0,6);
  const e=r?etaInfo(r):null;
@@ -404,7 +412,7 @@ function vehSheet(v,focusRep){
   :`<div class="acts" style="margin-top:12px">${v.status==='Sold'?'':`<button class="b acc" data-sendv="${esc(v.id)}">Send to workshop</button>`}${v.status!=='Sold'&&depOk(v.depot)?`<button class="b" data-handv="${esc(v.plate)}">Handover / takeover</button>`:''}</div>`}
  <h2>Details</h2><div class="card"><dl class="kv"><dt>Depot</dt><dd>${esc(grp(v))}</dd><dt>Coordinator</dt><dd>${esc(v.coordinator||'')}</dd>${v.driver?`<dt>Driver</dt><dd>${esc(v.driver)}</dd>`:''}<dt>Type</dt><dd>${esc(v.type||'')}${v.category?' · '+esc(v.category):''}</dd><dt>Company</dt><dd>${esc(v.company||'')}</dd><dt>Chassis</dt><dd>${esc(v.chassis||'')}</dd>${v.odo?`<dt>Odometer</dt><dd>${num(v.odo).toLocaleString('en-AE')} km</dd>`:''}<dt>GPS</dt><dd>${esc(v.gps||'')}</dd></dl></div>
  <h2>Permits and renewals</h2>${docs.length?`<div class="list">${docs.map(x=>{const d=days(x.date);return `<div class="item" style="cursor:default"><span class="m"><span class="t" style="font-weight:500">${esc(x.kind)}</span></span><span class="r ${d!==null&&d<=30?'hot':''}">${esc(fd(x.date))}<br>${d!==null?dueTxt(d):''}</span></div>`}).join('')}</div>`:'<div class="empty">No expiry dates recorded.</div>'}
- <h2>This month</h2><div class="card"><dl class="kv"><dt>Total cost</dt><dd><b>${esc(aed(c.total))}</b></dd>${c.fuel?`<dt>Fuel</dt><dd>${esc(aed(c.fuel))}</dd>`:''}${c.work?`<dt>Workshop</dt><dd>${esc(aed(c.work))}</dd>`:''}${c.tyres?`<dt>Tyres</dt><dd>${esc(aed(c.tyres))}</dd>`:''}${c.exp?`<dt>Other expenses</dt><dd>${esc(aed(c.exp))}</dd>`:''}${c.reg?`<dt>Permits</dt><dd>${esc(aed(c.reg))}</dd>`:''}${c.fines?`<dt>Fines</dt><dd>${esc(aed(c.fines))}</dd>`:''}
+ <h2>This month</h2><div class="card"><dl class="kv">${MADMIN?`<dt>Total cost</dt><dd><b>${esc(aed(c.total))}</b></dd>`:''}${c.fuel?`<dt>Fuel</dt><dd>${esc(aed(c.fuel))}</dd>`:''}${c.work?`<dt>Workshop</dt><dd>${esc(aed(c.work))}</dd>`:''}${c.tyres?`<dt>Tyres</dt><dd>${esc(aed(c.tyres))}</dd>`:''}${c.exp?`<dt>Other expenses</dt><dd>${esc(aed(c.exp))}</dd>`:''}${c.reg?`<dt>Permits</dt><dd>${esc(aed(c.reg))}</dd>`:''}${c.fines?`<dt>Fines</dt><dd>${esc(aed(c.fines))}</dd>`:''}
  ${od?`<dt>Last reading (${esc(od.month)})</dt><dd>${odKm!=null?odKm.toLocaleString('en-AE')+(v.type==='Forklift'||v.type==='Stacker'?' hrs':' km'):esc(od.notes||'Incomplete')}${odKm&&num(od.litres)?` · ${v.type==='Forklift'||v.type==='Stacker'?(num(od.litres)/odKm).toFixed(1)+' L/hr':(odKm/num(od.litres)).toFixed(1)+' km/L'}`:''}</dd>`:''}</dl></div>
  ${hist.length?`<h2>Recent history</h2><div class="list">${hist.map(h=>`<div class="item" style="cursor:default"><span class="m"><span class="s" style="white-space:normal;color:var(--ink)">${esc(h[1])}</span></span><span class="r lbl">${esc(fds(h[0]))}</span></div>`).join('')}</div>`:''}`);
 }

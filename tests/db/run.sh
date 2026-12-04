@@ -7,7 +7,7 @@ P="psql -v ON_ERROR_STOP=1 -q -X"
 $P -c "drop schema if exists public cascade; create schema public; grant all on schema public to public;" >/dev/null
 $P -f tests/db/stub.sql >/dev/null
 for pass in 1 2; do
-  for f in supabase/0*.sql supabase/1*.sql; do
+  for f in supabase/0*.sql supabase/1*.sql supabase/2*.sql; do
     case "$f" in *02_vehicles.sql|*07_repairs_import.sql|*10_targets_october_import.sql) continue;; esac
     $P -f "$f" >/dev/null 2>&1 || { echo "Failed: $f (pass $pass)"; $P -f "$f"; exit 1; }
   done
