@@ -260,14 +260,44 @@ await test('vehicle handover: own depot only, damage marks and photos saved', as
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   await p.setInputFiles('#hphin', { name: 'a.png', mimeType: 'image/png', buffer: png }); await p.waitForFunction(() => (document.getElementById('hphc') || {}).textContent?.startsWith('1 /'), null, { timeout: 10000 }).catch(() => {});
   ok((await p.textContent('#hphc')).startsWith('1 /'), 'photo not added');
-  await p.click('#frm button[type=submit]'); await p.waitForTimeout(400);
+  await p.evaluate(() => { const f = document.getElementById('frm'); f.requestSubmit(); f.requestSubmit(); }); await p.waitForTimeout(800);
   const h = await p.evaluate(() => window.__DB.handovers.find(x => x.plate === '10001'));
   ok(h && h.depot === 'North' && h.damages.length === 1 && h.damages[0].note === 'Rear shutter dent' && h.photos.length === 1 && h.to_sap === 'S123', 'handover not saved: ' + JSON.stringify(h));
   ok(await p.evaluate(p0 => !!window.__DB.__files[p0], h.photos[0]), 'photo not uploaded');
-  ok(await p.evaluate(() => window.__DB.vehicles.find(v => v.plate === '10001').odo === 120000), 'vehicle odometer not updated');
+  ok(h.status === 'Pending approval', 'coordinator handover not pending: ' + h.status);
   ok(await p.evaluate(() => window.__DB.handovers.filter(x => x.plate === '10001').length === 1), 'duplicate handover saved');
   await p.click('[data-add=handovers]'); await p.fill('#f_plate', '10002'); await p.fill('#f_to_name', 'X'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
   ok((await p.textContent('#tmsg')).includes('belongs to South'), 'other depot handover not blocked');
+  await p.click('#frm [data-close] >> nth=0');
+  const sd = seed(); sd.handovers = await p.evaluate(() => JSON.parse(JSON.stringify(window.__DB.handovers)));
+  const a = await open(WEB, { data: sd }); await go(a, 'handovers');
+  ok(await a.locator('[data-add=handovers]').count() === 0, 'admin can add a handover');
+  ok(/\d+ waiting for approval/.test(await a.textContent('main')), 'admin not told how many are waiting');
+  const openH = async (pg, plate) => { await pg.click(`tr[data-open]:has-text("${plate}")`); await pg.waitForTimeout(300); };
+  await openH(a, '10001');
+  ok(await a.locator('#frm button[type=submit]').count() === 0 && !(await a.locator('#f_to_name').isEditable()), 'admin can edit a handover');
+  await a.waitForSelector('#hph [data-dlph]', { timeout: 5000 }).catch(() => {});
+  ok(await a.locator('#hph [data-rmph^="o"]').count() === 0 && await a.locator('#hph [data-dlph]').count() >= 1, 'saved photos should have Download, not remove');
+  await a.click('[data-hreturn]'); await a.waitForTimeout(100);
+  ok(await a.evaluate(() => window.__DB.handovers.find(x => x.plate === '10001').status) === 'Pending approval', 'returned without a reason');
+  await a.fill('#hretnote', 'Odometer photo missing'); await a.click('[data-hreturn]'); await a.waitForTimeout(300);
+  const ret = await a.evaluate(() => window.__DB.handovers.find(x => x.plate === '10001'));
+  ok(ret.status === 'Returned' && ret.return_note === 'Odometer photo missing', 'return not saved: ' + JSON.stringify(ret));
+  // coordinator sees the reason, corrects and sends again
+  const sd2 = seed(); sd2.handovers = [ret];
+  const c = await open(WEB, { email: 'north@test.local', data: sd2 }); await go(c, 'handovers'); await openH(c, '10001');
+  ok((await c.textContent('#frm')).includes('Odometer photo missing') && (await c.textContent('#frm button[type=submit]')).includes('Send for approval'), 'coordinator does not see the return reason');
+  await c.fill('#f_odo', '120050'); await c.click('#frm button[type=submit]'); await c.waitForTimeout(500);
+  const re = await c.evaluate(() => window.__DB.handovers.find(x => x.plate === '10001'));
+  ok(re.status === 'Pending approval' && +re.odo === 120050, 'resend not saved: ' + JSON.stringify(re));
+  await c.close();
+  // admin approves the resent one
+  const sd3 = seed(); sd3.handovers = [re];
+  const a2 = await open(WEB, { data: sd3 }); await go(a2, 'handovers'); await openH(a2, '10001');
+  await a2.click('[data-happrove]'); await a2.waitForTimeout(300);
+  ok(await a2.evaluate(() => window.__DB.handovers.find(x => x.plate === '10001').status === 'Approved'), 'approve did not save');
+  await a2.close();
+  await a.close();
   return p;
 });
 await test('masters: password gate, add / rename / hide / delete, and selects use only masters', async () => {
@@ -371,6 +401,14 @@ await test('mobile: route day sheet with duplicate check, and a handover with da
   await p.click('#fhand [type=submit]'); await p.waitForTimeout(400);
   const h = await p.evaluate(() => window.__DB.handovers.find(x => x.plate === '10004'));
   ok(h && h.damages.length === 1 && h.photos.length === 1 && h.route_no === 'R2' && h.to_sap === 'S9', 'mobile handover not saved: ' + JSON.stringify(h));
+  const a = await open(MOB, { width: 390, height: 844 }); await a.click('nav a[href="#handover"]'); await a.waitForTimeout(200);
+  ok(await a.locator('[data-newh]').count() === 0, 'mobile admin can add a handover');
+  await a.fill('#hq', 'zzz'); ok(await a.locator('#hlist [data-hk]:visible').count() === 0, 'mobile search did not filter'); await a.fill('#hq', '10002'); ok(await a.locator('#hlist [data-hk]:visible').count() === 1, 'mobile search by vehicle no. failed'); await a.fill('#hq', '');
+  await a.click('[data-hopen] >> nth=0'); await a.waitForTimeout(300);
+  ok(await a.locator('#fhand [type=submit]').count() === 0 && await a.locator('#h_to').isDisabled() && await a.locator('[data-mapprove]').count() === 1, 'mobile admin form is not approve-only');
+  await a.click('[data-mapprove]'); await a.waitForTimeout(300);
+  ok(await a.evaluate(() => window.__DB.handovers.some(x => x.status === 'Approved')), 'mobile approve did not save');
+  await a.close();
   return p;
 });
 

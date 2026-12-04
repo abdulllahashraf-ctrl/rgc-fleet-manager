@@ -180,7 +180,7 @@ const dueTxt=d=>d<0?`${-d} d overdue`:d===0?'Today':`in ${d} d`;
 const nextRen=v=>{const r=Object.keys(KINDS).filter(k=>v[k]).map(k=>({k,d:days(v[k])})).sort((a,b)=>a.d-b.d)[0];return r?{t:`${KINDS[r.k]} ${dueTxt(r.d)}`,hot:r.d<=30}:{t:''}};
 
 const COLS={
- handovers:[['Date',r=>fd(r.date)],['Vehicle',r=>r.plate,'b'],['Depot',r=>r.depot],['Handed over by',r=>[r.from_name,r.from_sap].filter(Boolean).join(' · ')],['Taken over by',r=>[r.to_name,r.to_sap].filter(Boolean).join(' · ')],['Route',r=>r.route_no],['Odometer',r=>km(r.odo),'n'],['Condition',r=>r.condition],['Damage / photos',r=>`${(r.damages||[]).length} marked · ${(r.photos||[]).length} photos`]],
+ handovers:[['Date',r=>fd(r.date)],['Vehicle',r=>r.plate,'b'],['Depot',r=>r.depot],['Handed over by',r=>[r.from_name,r.from_sap].filter(Boolean).join(' · ')],['Taken over by',r=>[r.to_name,r.to_sap].filter(Boolean).join(' · ')],['Route',r=>r.route_no],['Odometer',r=>km(r.odo),'n'],['Status',r=>r.status||'Pending approval','st'],['Condition',r=>r.condition],['Damage / photos',r=>`${(r.damages||[]).length} marked · ${(r.photos||[]).length} photos`]],
  vehicles:[['Plate',r=>[r.code,r.plate].filter(Boolean).join(' '),'b'],['Type',r=>r.type],['Make / model',r=>[r.make,r.model].filter(Boolean).join(' ')],['Year',r=>r.year||''],['Depot',r=>r.depot],['Company',r=>r.company],['Coordinator',r=>r.coordinator],['Status',r=>r.status,'st'],['Odometer',r=>km(r.odo),'n'],['Next renewal',r=>nextRen(r),'due']],
  jobs:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Vendor',r=>r.vendor],['Work',r=>[...new Set(jobLines(r).map(l=>l.cat).filter(Boolean))].join(', ')||r.description],['Est / PR / PO',r=>[r.estimate_no,r.pr,r.po].filter(Boolean).join(' / ')],['Invoice',r=>r.invoice_no],['Status',r=>jobStLabel(r),'st'],['Cost',r=>aed(r.cost),'n']],
  fuel:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Depot',r=>depotOf(r)],['Paid by',r=>r.mode],['Station',r=>r.station],['Litres',r=>r.litres?num(r.litres).toLocaleString('en-AE'):'','n'],['Odometer',r=>km(r.odo),'n'],['Amount',r=>aed(r.amount),'n']],
@@ -191,14 +191,14 @@ const COLS={
  fines:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Authority',r=>r.authority],['Offence',r=>r.offence],['Driver',r=>r.driver],['Status',r=>r.status,'st'],['Points',r=>r.points||'','n'],['Amount',r=>aed(r.amount),'n']]
 };
 const TOT={jobs:'cost',fuel:'amount',fines:'amount',documents:'cost',expenses:'amount',tyres:'cost',tyre_events:'cost'};
-const HOT=['In workshop','Off-road','Open','Awaiting approval','PR pending','PO pending','PR created · PO pending','Unpaid','Disputed'],OK=['Active','Closed','PO open','PO open · invoice pending','Paid','Approved','Recovered from driver'];
+const HOT=['In workshop','Off-road','Open','Awaiting approval','Pending approval','Returned','PR pending','PO pending','PR created · PO pending','Unpaid','Disputed'],OK=['Active','Closed','Approved','PO open','PO open · invoice pending','Paid','Approved','Recovered from driver'];
 const pill=s=>s?`<span class="pill ${HOT.includes(s)?'hot':OK.includes(s)?'ok':''}">${esc(s)}</span>`:'';
 
 /* ---------- storage (Supabase) ---------- */
 const CFG=window.RGC_CONFIG||{};
 const sb=window.supabase&&CFG.supabaseUrl?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
 let TEAM=[],SET={reminder_days:30},ME='',TARGETS=[],ADMIN=false;
-const EXTRA={repairs:['out_at','original_eta','eta_history','source'],jobs:['cost','kind']};
+const EXTRA={repairs:['out_at','original_eta','eta_history','source'],jobs:['cost','kind'],handovers:['status','return_note']};
 /* workshop jobs: cost lines by category; counted as expense from the job date. Status follows PR -> PO -> invoice */
 const JOB_EXCL=['Fuel','Parking Expense','Rental Expense','Entry pass','Typing Charges','Traffic Fine','Vehicle Renewal','Vehicle Passing','Vehicle Transfer','Vehicle Cancellation','Permit'];
 const JOB_CATS=[...Object.keys(CATS).filter(c=>!JOB_EXCL.includes(c)),'Shutter Repair','Passing Repair','Labour'].filter((c,i,a)=>a.indexOf(c)===i);
@@ -284,7 +284,7 @@ function toolbar(coll,extra=''){
  <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select>
  ${coll==='vehicles'?`<select id="fco" aria-label="Company" style="width:auto"><option value="">All companies</option>${[...new Set(S.vehicles.map(v=>v.company).filter(Boolean))].sort().map(c=>`<option ${Q.company===c?'selected':''}>${esc(c)}</option>`).join('')}</select>`:''}
  ${st?`<select id="fst" aria-label="Status" style="width:auto"><option value="">All statuses</option>${(Array.isArray(st[2])?st[2].map(x=>[x,x]):Object.entries(JST)).map(([s,l])=>`<option value="${esc(s)}" ${Q.status===s?'selected':''}>${esc(l)}</option>`).join('')}</select>`:''}
- ${extra}<button type="button" data-exp="${coll}">Export CSV</button>${readOnly||(coll==='vehicles'&&view!=='m_vehicles')?'':`<button type="button" class="pri" data-add="${coll}">Add ${SCH[coll].one}</button>`}</div>`;
+ ${extra}<button type="button" data-exp="${coll}">Export CSV</button>${readOnly||(coll==='vehicles'&&view!=='m_vehicles')||(coll==='handovers'&&ADMIN)?'':`<button type="button" class="pri" data-add="${coll}">Add ${SCH[coll].one}</button>`}</div>`;
 }
 
 /* ---------- table ---------- */
@@ -897,16 +897,16 @@ function history(v){
  <h2>Recent history</h2><ul class="list">${ev.map(x=>`<li><span>${fd(x[0])} · ${esc(x[1])}</span><span class="n">${esc(x[2])}</span></li>`).join('')||'<li>No records yet.</li>'}</ul></div>`;
 }
 function openForm(coll,rec,pv){
- const roHere=(coll==='vehicles'&&view!=='m_vehicles')||(coll==='routes'&&view!=='m_routes'),ro0=readOnly;if(roHere)readOnly=true;
+ const roHere=(coll==='vehicles'&&view!=='m_vehicles')||(coll==='routes'&&view!=='m_routes')||(coll==='handovers'&&(ADMIN||(rec&&rec.status==='Approved'))),ro0=readOnly;if(roHere)readOnly=true;
  try{return openForm0(coll,rec,pv,roHere)}finally{readOnly=ro0}
 }
 function openForm0(coll,rec,pv,roHere){
  if(coll==='vehicles'&&rec)rec={...rec,coordinator:coordFor(rec.depot)||rec.coordinator||''};
- cur={coll,rec:rec||{},pv,ro:roHere};const r=cur.rec,isNew=!r.id;
+ cur={coll,rec:rec||{},pv,ro:readOnly};const r=cur.rec,isNew=!r.id;
  $('frm').innerHTML=`<div class="dh"><h2 style="margin:0">${isNew?'New '+SCH[coll].one:esc(r.plate||SCH[coll].one)}</h2><button type="button" data-close aria-label="Close">Close</button></div>
  <datalist id="plates">${S.vehicles.map(v=>`<option value="${esc(v.plate)}">`).join('')}</datalist>${coll==='handovers'?`<datalist id="hplates">${handVehicles().map(v=>`<option value="${esc(v.plate)}">${esc([v.depot,v.model].filter(Boolean).join(' · '))}</option>`).join('')}</datalist><datalist id="routelist">${activeRoutes().filter(x=>depAllowed(x.depot)).map(x=>`<option value="${esc(x.route_no)}">${esc(x.depot||"")}</option>`).join('')}</datalist>`:''}${coll==='routes'?`<datalist id="depotlist">${[...new Set([...DEPOTS,...S.vehicles.map(v=>v.depot).filter(Boolean)])].sort().map(d=>`<option value="${esc(d)}">`).join('')}</datalist>`:''}<datalist id="workshops">${[...new Set(S.repairs.map(x=>x.workshop).filter(Boolean))].sort().map(w=>`<option value="${esc(w)}">`).join('')}</datalist>
- <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${!isNew?'<div class="hist" id="chg"></div>':''}${coll==='repairs'&&!isNew?repairInfo(r):''}${coll==='vehicles'&&!isNew?history(r):''}${roHere&&coll==='vehicles'?`<p class="note" style="padding:0 20px 16px">${ADMIN?'To change this vehicle, open Masters → Vehicles.':'Vehicle details are changed by an admin.'}</p>`:''}${cur.pv?`<p class="note" style="padding:0 20px">Saving this also changes ${esc(cur.pv.plate)} to <b>In workshop</b>.</p>`:''}
- ${readOnly?'':`<div class="df"><span>${isNew||!ADMIN||coll==='vehicles'?'':`<button type="button" data-del>Delete</button>`}${coll==='vehicles'&&!isNew?'<span class="note">Vehicles are never deleted. To retire one, set its status to Sold.</span>':''}${coll==='repairs'&&!isNew&&!r.out_at?` <button type="button" data-release>Vehicle delivered</button>`:''}${coll==='handovers'&&!isNew?' <button type="button" data-hprint>Print / PDF</button>':''}</span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">Save</button></span></div>`}`;
+ <div class="grid">${SCH[coll].f.map(f=>field(f,r)).join('')}</div>${!isNew?'<div class="hist" id="chg"></div>':''}${coll==='repairs'&&!isNew?repairInfo(r):''}${coll==='vehicles'&&!isNew?history(r):''}${coll==='handovers'&&!isNew?hStatusNote(r):''}${roHere&&coll==='vehicles'?`<p class="note" style="padding:0 20px 16px">${ADMIN?'To change this vehicle, open Masters → Vehicles.':'Vehicle details are changed by an admin.'}</p>`:''}${cur.pv?`<p class="note" style="padding:0 20px">Saving this also changes ${esc(cur.pv.plate)} to <b>In workshop</b>.</p>`:''}
+ ${readOnly&&coll==='handovers'&&!isNew?`<div class="df"><span><button type="button" data-hprint>Print / PDF</button>${ADMIN&&(r.status||'Pending approval')==='Pending approval'?' <input id="hretnote" placeholder="Reason, if returning" aria-label="Reason for return" style="width:14em"> <button type="button" data-hreturn>Return</button> <button type="button" class="pri" data-happrove>Approve</button>':''}</span><span><button type="button" data-close>Close</button></span></div>`:''}${readOnly?'':`<div class="df"><span>${isNew||!ADMIN||coll==='vehicles'?'':`<button type="button" data-del>Delete</button>`}${coll==='vehicles'&&!isNew?'<span class="note">Vehicles are never deleted. To retire one, set its status to Sold.</span>':''}${coll==='repairs'&&!isNew&&!r.out_at?` <button type="button" data-release>Vehicle delivered</button>`:''}${coll==='handovers'&&!isNew?' <button type="button" data-hprint>Print / PDF</button>':''}</span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button><button type="submit" class="pri">${coll==='handovers'?'Send for approval':'Save'}</button></span></div>`}`;
  if(isNew&&coll!=='vehicles'){const d=$('f_date');if(d&&!d.value)d.value=new Date().toISOString().slice(0,10)}
  if(coll==='expenses'){const c=$('f_category'),sc=$('f_sub_category');c.addEventListener('change',()=>{const o=CATS[c.value]||[];sc.innerHTML='<option value=""></option>'+o.map(x=>`<option>${esc(x)}</option>`).join('');if(o.length===1)sc.value=o[0];const sp=$('f_spread_months');if(sp&&!sp.value&&SPREAD_CATS.has(c.value))sp.value='12'})}
  if(coll==='jobs'){const box=$('f_lines'),upd=()=>{$('jltot').textContent=aed(readJobLines().reduce((s,l)=>s+num(l.amount),0))};
@@ -973,10 +973,12 @@ $('frm').addEventListener('submit',async e=>{
   if(!depAllowed(rec.depot)){toast(`${v.plate} belongs to ${rec.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`);return}
   if(rec.route_no&&!S.routes.some(x=>String(x.route_no)===rec.route_no)){toast(`Route ${rec.route_no} is not on the route list.`);return}
   rec.damages=cur.h.dm.map(d=>({x:d.x,y:d.y,type:d.type||'Other',note:(d.note||'').trim()}));
+  if(cur.saving)return;cur.saving=true;if(btn)btn.disabled=true;
+  rec.status='Pending approval';
   if(!rec.id)rec.id=cur.rec.id=(crypto.randomUUID?crypto.randomUUID():newId()); // a retried Save updates the same handover
-  if(cur.h.nb.length){if(btn)btn.disabled=true;try{const paths=await FK.uploadPhotos(sb,rec.id,cur.h.nb.map(b=>b.blob));cur.h.ph.push(...paths);cur.h.nb=[]}catch(err){if(btn)btn.disabled=false;toast('Could not upload photos: '+(err.message||err));return}}
+  if(cur.h.nb.length){try{const paths=await FK.uploadPhotos(sb,rec.id,cur.h.nb.map(b=>b.blob));cur.h.ph.push(...paths);cur.h.nb=[]}catch(err){cur.saving=false;if(btn)btn.disabled=false;toast('Could not upload photos: '+(err.message||err));return}}
   rec.photos=[...cur.h.ph];
-  try{await put('handovers',rec);if(num(rec.odo)>num(v.odo))await put('vehicles',{...v,odo:num(rec.odo)});$('dlg').close();toast(`Handover of ${v.plate} saved.`)}catch(_){if(btn)btn.disabled=false}
+  try{await put('handovers',rec);$('dlg').close();toast(`Handover of ${v.plate} sent for approval.`)}catch(_){if(btn)btn.disabled=false}finally{cur.saving=false}
   return;
  }
  {const w=dataWarnings(cur.coll,rec);if(w.length&&cur.warned!==JSON.stringify(w)){showWarnings(w,btn);return}}
@@ -1188,16 +1190,18 @@ async function routeExcel(btn){const rep=routeReport();if(!rep)return;btn.disabl
 /* ---------- vehicle handover / takeover ---------- */
 function vHandovers(){
  const md=myDeps();
- return vList('handovers','Vehicle handover / takeover',`Record every handover with odometer, who handed over and who took over (with SAP codes), route, condition, damage marked on the truck diagram and up to ${FK.MAX_PHOTOS} photos. Print a sheet for signatures from the saved record.${!ADMIN&&md.length?` You see vehicles of ${esc(md.join(', '))}.`:''}`);
+ return vList('handovers','Vehicle handover / takeover',`${(()=>{const n=S.handovers.filter(x=>(x.status||'Pending approval')==='Pending approval').length;return ADMIN?`Coordinators record handovers and send them for approval. Open one to check it, then approve it or return it with a reason; only approved handovers update the vehicle's driver and odometer.${n?` <b>${n} waiting for approval.</b>`:''} `:`Fill in the handover and send it for approval. A returned one shows the admin's reason; correct it and send it again. `})()}Record every handover with odometer, who handed over and who took over (with SAP codes), route, condition, damage marked on the truck diagram and up to ${FK.MAX_PHOTOS} photos. Print a sheet for signatures from the saved record.${!ADMIN&&md.length?` You see vehicles of ${esc(md.join(', '))}.`:''}`);
 }
 const handVehicles=()=>S.vehicles.filter(v=>v.status!=='Sold'&&depAllowed(v.depot));
-function hDamageRows(){return cur.h.dm.map((d,i)=>`<div class="jlr dmr" data-di="${i}"><b style="text-align:center">${i+1}</b><select data-dt aria-label="Damage ${i+1} type" ${readOnly?'disabled':''}>${FK.DAMAGE_TYPES.map(t=>`<option ${d.type===t?'selected':''}>${t}</option>`).join('')}</select><input data-dn placeholder="Where / what (e.g. rear shutter dent)" value="${esc(d.note||'')}" aria-label="Damage ${i+1} note" ${readOnly?'readonly':''}>${readOnly?'':`<button type="button" data-deldmg="${i}" aria-label="Remove damage ${i+1}">✕</button>`}</div>`).join('')}
+function hDamageRows(){return cur.h.dm.map((d,i)=>`<div class="jlr dmr" data-di="${i}"><b style="text-align:center">${i+1}</b><select data-dt aria-label="Damage ${i+1} type" ${cur.ro?'disabled':''}>${FK.DAMAGE_TYPES.map(t=>`<option ${d.type===t?'selected':''}>${t}</option>`).join('')}</select><input data-dn placeholder="Where / what (e.g. rear shutter dent)" value="${esc(d.note||'')}" aria-label="Damage ${i+1} note" ${cur.ro?'readonly':''}>${cur.ro?'':`<button type="button" data-deldmg="${i}" aria-label="Remove damage ${i+1}">✕</button>`}</div>`).join('')}
 function hDrawDamage(){$('hdiag').innerHTML=FK.truckSvg(cur.h.dm);$('hdmg').innerHTML=hDamageRows()}
-function hPhotoThumbs(){const P=cur.h,n=P.ph.length+P.nb.length;
- return P.ph.map((p,i)=>`<figure class="ph">${P.urls[p]?`<img src="${esc(P.urls[p])}" alt="Photo ${i+1}">`:'<span class="note">Loading…</span>'}${readOnly?'':`<button type="button" data-rmph="o${i}" aria-label="Remove photo ${i+1}">✕</button>`}</figure>`).join('')
- +P.nb.map((b,i)=>`<figure class="ph"><img src="${esc(b.url)}" alt="New photo ${i+1}"><span class="pill">new</span>${readOnly?'':`<button type="button" data-rmph="n${i}" aria-label="Remove new photo ${i+1}">✕</button>`}</figure>`).join('')
- +(readOnly||n>=FK.MAX_PHOTOS?'':`<label class="ph add">+ Add photos<input type="file" id="hphin" accept="image/*" multiple hidden></label>`)}
-function hDrawPhotos(){$('hph').innerHTML=hPhotoThumbs();$('hphc').textContent=`${cur.h.ph.length+cur.h.nb.length} / ${FK.MAX_PHOTOS}`}
+function hPhotoThumbs(){const P=cur.h,n=P.ph.length+P.nb.length,ro=readOnly||cur.ro;
+ return P.ph.map((p,i)=>`<figure class="ph">${P.urls[p]?`<a href="${esc(P.urls[p])}" target="_blank" rel="noopener" style="display:contents"><img src="${esc(P.urls[p])}" alt="Photo ${i+1}"></a>`:'<span class="note">Loading…</span>'}${P.urls[p]?`<button type="button" data-dlph="${i}" aria-label="Download photo ${i+1}" title="Download">⬇</button>`:''}</figure>`).join('')
+ +P.nb.map((b,i)=>`<figure class="ph"><img src="${esc(b.url)}" alt="New photo ${i+1}"><span class="pill">new</span>${ro?'':`<button type="button" data-rmph="n${i}" aria-label="Remove new photo ${i+1}">✕</button>`}</figure>`).join('')
+ +(ro||n>=FK.MAX_PHOTOS?'':`<label class="ph add">+ Add photos<input type="file" id="hphin" accept="image/*" multiple hidden></label>`)}
+function hDrawPhotos(){$('hph').innerHTML=hPhotoThumbs();$('hphc').innerHTML=`${cur.h.ph.length+cur.h.nb.length} / ${FK.MAX_PHOTOS}${cur.h.ph.length>1?' <button type="button" data-dlall style="min-height:30px;padding:2px 10px;margin-left:8px">Download all</button>':''}`}
+function hStatusNote(r){const st=r.status||'Pending approval';
+ return `<p class="note" style="padding:0 20px">${st==='Approved'?`<b>Approved</b>${r.approved_by?' by '+esc(r.approved_by):''}${r.approved_at?' on '+esc(fd(String(r.approved_at).slice(0,10))):''}. The vehicle's driver and odometer were updated.`:st==='Returned'?`<b>Returned</b> by the admin${r.return_note?': '+esc(r.return_note):''}. ${ADMIN?'Waiting for the coordinator to correct it.':'Correct the details and send it for approval again.'}`:`<b>Waiting for approval.</b> ${ADMIN?'Check the photos, damage marks and odometer, then approve it or return it with a reason. On approval the vehicle\'s driver becomes the person who took it over and the odometer goes into this month\'s reading.':'The vehicle\'s driver and odometer are updated once an admin approves it.'}`}</p>`}
 function hWire(r){
  cur.h={dm:(Array.isArray(r.damages)?r.damages:[]).map(x=>({...x})),ph:Array.isArray(r.photos)?[...r.photos]:[],nb:[],urls:{}};
  hDrawDamage();hDrawPhotos();
@@ -1206,15 +1210,17 @@ function hWire(r){
   if(!$('f_route_no').value){const rd=S.route_days.filter(x=>FK.up(x.plate)===FK.up(v.plate)).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(rd)$('f_route_no').value=rd.route_no}
   if(!$('f_from_name').value&&v.driver)$('f_from_name').value=v.driver};
  pl.addEventListener('change',fill);
- $('hdiag').addEventListener('click',e=>{if(readOnly)return;const svg=$('hdiag').querySelector('svg');if(!svg)return;const p=FK.svgPoint(svg,e);cur.h.dm.push({x:p.x,y:p.y,type:'Scratch',note:''});hDrawDamage();const ins=$('hdmg').querySelectorAll('[data-dn]');ins[ins.length-1]?.focus()});
+ $('hdiag').addEventListener('click',e=>{if(cur.ro)return;const svg=$('hdiag').querySelector('svg');if(!svg)return;const p=FK.svgPoint(svg,e);cur.h.dm.push({x:p.x,y:p.y,type:'Scratch',note:''});hDrawDamage();const ins=$('hdmg').querySelectorAll('[data-dn]');ins[ins.length-1]?.focus()});
  $('hdmg').addEventListener('input',e=>{const row=e.target.closest('[data-di]');if(!row)return;const d=cur.h.dm[+row.dataset.di];if(e.target.dataset.dn!==undefined)d.note=e.target.value;if(e.target.dataset.dt!==undefined)d.type=e.target.value});
  $('hdmg').addEventListener('change',e=>{const row=e.target.closest('[data-di]');if(row&&e.target.dataset.dt!==undefined)cur.h.dm[+row.dataset.di].type=e.target.value});
- $('hdmg').addEventListener('click',e=>{const b=e.target.closest('[data-deldmg]');if(!b)return;cur.h.dm.splice(+b.dataset.deldmg,1);hDrawDamage()});
+ $('hdmg').addEventListener('click',e=>{const b=e.target.closest('[data-deldmg]');if(!b||cur.ro)return;cur.h.dm.splice(+b.dataset.deldmg,1);hDrawDamage()});
  $('hph').addEventListener('change',async e=>{if(e.target.id!=='hphin')return;const files=[...e.target.files],room=FK.MAX_PHOTOS-cur.h.ph.length-cur.h.nb.length;
   if(files.length>room)toast(`Only ${FK.MAX_PHOTOS} photos per handover; added the first ${room}.`);
   for(const f of files.slice(0,room)){try{const b=await FK.compress(f);cur.h.nb.push({blob:b,url:URL.createObjectURL(b)})}catch(_){toast(`${f.name} is not a photo.`)}}hDrawPhotos()});
- $('hph').addEventListener('click',e=>{const b=e.target.closest('[data-rmph]');if(!b)return;const k=b.dataset.rmph,i=+k.slice(1);if(k[0]==='o')cur.h.ph.splice(i,1);else cur.h.nb.splice(i,1);hDrawPhotos()});
+ $('hphc').addEventListener('click',async e=>{if(!e.target.closest('[data-dlall]'))return;const r=cur.rec;for(let i=0;i<cur.h.ph.length;i++){const u=cur.h.urls[cur.h.ph[i]];if(u)try{await FK.downloadPhoto(u,FK.photoName(r,i))}catch(_){toast('Could not download photo '+(i+1)+'.')}}});
+ $('hph').addEventListener('click',async e=>{const d=e.target.closest('[data-dlph]');if(d){const i=+d.dataset.dlph;try{await FK.downloadPhoto(cur.h.urls[cur.h.ph[i]],FK.photoName(cur.rec,i))}catch(_){toast('Could not download the photo.')}return}const b=e.target.closest('[data-rmph]');if(!b)return;const k=b.dataset.rmph,i=+k.slice(1);if(k[0]==='o')cur.h.ph.splice(i,1);else cur.h.nb.splice(i,1);hDrawPhotos()});
 }
+async function refreshVehicleKm(){for(const k of ['vehicles','odometer','handovers']){const {data,error}=await sb.from(k).select('*');if(!error&&data)S[k]=k==='vehicles'&&SCOPE?data.filter(v=>myDeps().includes(v.depot)):data}if(SCOPE)S.handovers=S.handovers.filter(r=>!r.plate||SCOPE.has(FK.up(r.plate)));render()}
 async function hPrint(){const r=cur.rec;if(!r||!r.id)return;const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print the handover sheet.');return}
  w.document.write('<p style="font:14px sans-serif">Preparing…</p>');const urls=await FK.signedUrls(sb,r.photos||[]);
  w.document.open();w.document.write(FK.handoverHtml(r,vByPlate(r.plate),urls,new URL('logo.png',location.href).href));w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(_){}},700)}
@@ -1333,6 +1339,12 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.rtimp!==undefined)$('rtIn').click();
  else if(t.dataset.rtapply!==undefined)await applyRoutes(t);
  else if(t.dataset.hprint!==undefined)await hPrint();
+ else if(t.dataset.hreturn!==undefined&&ADMIN&&cur&&cur.rec&&cur.rec.id){const note=($('hretnote').value||'').trim();if(!note){toast('Write the reason for returning it, so the coordinator knows what to correct.');$('hretnote').focus();return}
+  t.disabled=true;const {error}=await sb.from('handovers').update({status:'Returned',return_note:note}).eq('id',cur.rec.id);if(error){t.disabled=false;toast('Could not return: '+error.message);return}
+  const h=S.handovers.find(x=>x.id===cur.rec.id);if(h){h.status='Returned';h.return_note=note}$('dlg').close();render();toast(`Handover of ${cur.rec.plate} returned to the coordinator.`)}
+ else if(t.dataset.happrove!==undefined&&ADMIN&&cur&&cur.rec&&cur.rec.id){t.disabled=true;const {error}=await sb.from('handovers').update({status:'Approved'}).eq('id',cur.rec.id);
+  if(error){t.disabled=false;toast('Could not approve: '+error.message);return}
+  const h=S.handovers.find(x=>x.id===cur.rec.id);if(h)h.status='Approved';$('dlg').close();await refreshVehicleKm();render();toast(`Handover of ${cur.rec.plate} approved: driver and odometer updated.`)}
  else if(t.dataset.misxlsx!==undefined){t.disabled=true;await saveXlsx(`romana-fleet-MIS-${MIS.from}-to-${MIS.to}.xlsx`,misSheets());t.disabled=false}
  else if(t.dataset.savetg!==undefined){t.disabled=true;await saveTargets();t.disabled=false}
  else if(t.dataset.saveodo!==undefined){t.disabled=true;await saveOdo();t.disabled=false}

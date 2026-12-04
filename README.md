@@ -37,6 +37,7 @@ The phone version is at `…/rgc-fleet-manager/m/` (also linked as **Mobile app*
 14. New query again, paste `supabase/16_no_vehicle_delete.sql`, tap **Run** (vehicles can never be deleted; set them to Sold instead).
 15. New query again, paste `supabase/17_photo_upload_fix.sql`, tap **Run** (lets handover photos upload).
 16. New query again, paste `supabase/18_vehicle_guard_fix.sql`, tap **Run** (coordinators can update status and odometer).
+17. New query again, paste `supabase/19_handover_approval_odometer.sql`, tap **Run** (coordinators send handovers for approval; admins approve or return them; every odometer reading updates the month's mileage).
 
 All files are safe to run again; nothing is duplicated.
 

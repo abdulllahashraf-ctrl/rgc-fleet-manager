@@ -127,7 +127,13 @@ do $$ begin
   exception when insufficient_privilege then null; end;
 end $$;
 set request.jwt.claims = '{"email":"first@test.local"}';
+do $$ begin
+  begin insert into handovers (date, plate, depot) values (current_date, '30004', 'Abu Dhabi'); raise exception 'admin created a handover';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role; set request.jwt.claims = '{}';
 insert into handovers (date, plate, depot) values (current_date, '30004', 'Abu Dhabi');
+set role authenticated;
 set request.jwt.claims = '{"email":"shj@test.local"}';
 do $$ begin assert (select count(*) from handovers) = 1, 'coordinator sees another depot''s handovers'; end $$;
 delete from handovers;
@@ -163,6 +169,64 @@ set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","role":"
 do $$ begin assert public.is_member_uid(), 'member not recognised by user id'; end $$;
 set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000009","role":"authenticated"}';
 do $$ begin assert not public.is_member_uid(), 'stranger recognised as member'; end $$;
+reset role;
+
+-- ---------- handover approval and automatic monthly odometer ----------
+reset role;
+set request.jwt.claims = '{}';
+insert into vehicles (id, plate, depot, odo) values ('k1', '40001', 'Sharjah', 100000) on conflict do nothing;
+insert into odometer (plate, month, start_km, end_km) values ('40001', to_char(current_date - interval '1 month', 'YYYY-MM'), 99000, 100000);
+set role authenticated;
+set request.jwt.claims = '{"email":"shj@test.local"}';
+-- a coordinator's handover is pending, even if they try to approve it; vehicle not touched yet
+insert into handovers (id, date, plate, depot, odo, to_name, status) values ('hk1', current_date, '40001', 'Sharjah', 100800, 'New Driver', 'Approved');
+do $$ begin assert (select status from handovers where id = 'hk1') = 'Pending approval', 'coordinator approved own handover'; end $$;
+do $$ begin assert (select odo from vehicles where plate = '40001') = 100000, 'pending handover changed the odometer'; end $$;
+-- workshop entry by the coordinator updates the month's reading right away
+insert into repairs (id, plate, in_at, odo) values ('rk1', '40001', now(), 100500);
+do $$ begin assert (select odo from vehicles where plate = '40001') = 100500, 'repair odometer not recorded'; end $$;
+do $$ begin assert (select start_km || '/' || end_km from odometer where plate = '40001' and month = to_char(current_date, 'YYYY-MM')) = '100000/100500', 'month not started from last month end'; end $$;
+-- admin approves: driver and odometer updated, month end moves up
+set request.jwt.claims = '{"email":"first@test.local"}';
+do $$ begin
+  begin update handovers set to_name = 'Someone else' where id = 'hk1'; raise exception 'admin edited a handover';
+  exception when insufficient_privilege then null; end;
+end $$;
+update handovers set status = 'Approved' where id = 'hk1';
+do $$ begin assert (select driver || '/' || odo from vehicles where plate = '40001') = 'New Driver/100800', 'approval did not update vehicle'; end $$;
+do $$ begin assert (select end_km from odometer where plate = '40001' and month = to_char(current_date, 'YYYY-MM')) = 100800, 'approval did not update month'; end $$;
+do $$ begin assert (select approved_by from handovers where id = 'hk1') = 'first@test.local', 'approver not recorded'; end $$;
+-- a typo (far too high) is ignored; a lower reading never lowers the month end
+insert into fuel (id, plate, date, amount, odo) values ('fk1', '40001', current_date, 50, 4569784), ('fk2', '40001', current_date, 50, 100600);
+do $$ begin assert (select end_km from odometer where plate = '40001' and month = to_char(current_date, 'YYYY-MM')) = 100800 and (select odo from vehicles where plate = '40001') = 100800, 'typo or lower reading changed odometer'; end $$;
+-- coordinator cannot change an approved handover
+set request.jwt.claims = '{"email":"shj@test.local"}';
+do $$ begin
+  begin update handovers set remarks = 'x' where id = 'hk1'; raise exception 'coordinator changed approved handover';
+  exception when insufficient_privilege then null; end;
+end $$;
+-- return flow: admin returns with a reason, coordinator corrects and resends, admin cannot re-approve an approved one
+insert into handovers (id, date, plate, depot, odo, to_name) values ('hk2', current_date, '40001', 'Sharjah', 101500, 'Driver Two');
+set request.jwt.claims = '{"email":"first@test.local"}';
+do $$ begin
+  begin update handovers set status = 'Returned' where id = 'hk2'; raise exception 'returned without a reason';
+  exception when check_violation then null; end;
+end $$;
+update handovers set status = 'Returned', return_note = 'Odometer photo missing' where id = 'hk2';
+do $$ begin assert (select status from handovers where id = 'hk2') = 'Returned', 'return not saved';
+  assert (select driver from vehicles where plate = '40001') = 'New Driver', 'returned handover changed the driver'; end $$;
+do $$ begin
+  begin update handovers set status = 'Approved' where id = 'hk2'; raise exception 'admin approved a returned handover before it was resent';
+  exception when insufficient_privilege then null; end;
+end $$;
+set request.jwt.claims = '{"email":"shj@test.local"}';
+update handovers set odo = 101600, return_note = null where id = 'hk2';
+do $$ begin assert (select status from handovers where id = 'hk2') = 'Pending approval', 'resent handover not pending';
+  assert (select return_note from handovers where id = 'hk2') = 'Odometer photo missing', 'coordinator cleared the return reason'; end $$;
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'hk2';
+do $$ begin assert (select driver from vehicles where plate = '40001') = 'Driver Two', 'resent handover approval did not apply';
+  assert (select odo from vehicles where plate = '40001') >= 101600, 'resent handover odometer not applied'; end $$;
 reset role;
 
 select 'All database rule tests passed.' as result;

@@ -330,20 +330,21 @@ function scopeToDepots(){ALLV=S.vehicles.slice();SCOPE=null;const md=myDeps();if
  for(const k of PLATE_TABLES)if(S[k])S[k]=S[k].filter(r=>!r.plate||SCOPE.has(FK.up(r.plate)))}
 const inScope=(k,r)=>!SCOPE||(k==='vehicles'?myDeps().includes(r.depot):!PLATE_TABLES.includes(k)||!r.plate||SCOPE.has(FK.up(r.plate)));
 const handFleet=()=>fleet().filter(v=>depOk(v.depot));
+const hSt=h=>h.status||'Pending approval';
 function vHandover(){
- const list=S.handovers.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.updated_at).localeCompare(String(a.updated_at))).slice(0,40);
+ const list=S.handovers.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.updated_at).localeCompare(String(a.updated_at))).sort((a,b)=>MADMIN?(hSt(b)==='Pending approval')-(hSt(a)==='Pending approval'):0);const pend=S.handovers.filter(x=>hSt(x)==='Pending approval').length;
  return `<h1>Handover</h1><p class="sub">Vehicle handover / takeover with photos and damage marks.${!MADMIN&&myDeps().length?' '+esc(myDeps().join(', '))+'.':''}</p>
- <div class="acts"><button class="b acc" data-newh>New handover</button></div>
- <h2>Recent</h2>${list.length?`<div class="list">${list.map(h=>`<button class="item" data-hopen="${esc(h.id)}"><span class="m"><span class="t">${esc(h.plate)}</span> <span class="lbl">${esc(h.depot||'')}</span><span class="s" style="display:block">${esc([h.from_name,h.to_name].filter(Boolean).join(' → '))}${h.route_no?' · route '+esc(h.route_no):''}</span></span><span class="r">${esc(fds(h.date))}<br><span class="lbl">${(h.damages||[]).length} dmg · ${(h.photos||[]).length} ph</span></span></button>`).join('')}</div>`:'<div class="empty">No handovers yet.</div>'}`;
+ ${MADMIN?`<p class="note">Coordinators send handovers for approval. Open one to check it, then approve it or return it with a reason.${pend?` <b>${pend} waiting for approval.</b>`:''}</p>`:'<div class="acts"><button class="b acc" data-newh>New handover</button></div>'}
+ <label>Search<input id="hq" type="search" placeholder="Vehicle no. or name" autocomplete="off"></label><h2>Recent</h2>${list.length?`<div class="list" id="hlist">${list.map(h=>`<button class="item" data-hopen="${esc(h.id)}" data-hk="${esc([h.plate,h.from_name,h.to_name,h.to_sap,h.from_sap,h.route_no].filter(Boolean).join(' ').toLowerCase())}"><span class="m"><span class="t">${esc(h.plate)}</span> <span class="lbl">${esc(h.depot||'')}</span><span class="s" style="display:block">${esc([h.from_name,h.to_name].filter(Boolean).join(' → '))}${h.route_no?' · route '+esc(h.route_no):''}</span></span><span class="r">${esc(fds(h.date))}<br>${hSt(h)==='Approved'?'<span class="pill ok">Approved</span>':hSt(h)==='Returned'?'<span class="pill hot">Returned</span>':'<span class="pill warn">Pending</span>'}</span></button>`).join('')}</div>`:'<div class="empty">No handovers yet.</div>'}`;
 }
 function mhDmg(){return MH.dm.map((d,i)=>`<div style="display:grid;grid-template-columns:1.6em 7.5em minmax(0,1fr) 44px;gap:6px;align-items:center;margin-top:6px" data-di="${i}"><b>${i+1}</b><select data-dt aria-label="Damage ${i+1} type">${FK.DAMAGE_TYPES.map(t=>`<option ${d.type===t?'selected':''}>${t}</option>`).join('')}</select><input data-dn value="${esc(d.note||'')}" placeholder="Where / what" aria-label="Damage ${i+1} note"><button type="button" class="x" style="font-size:18px" data-deldmg="${i}" aria-label="Remove damage ${i+1}">×</button></div>`).join('')}
 function mhPh(){const n=MH.ph.length+MH.nb.length;
- return `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${MH.ph.map((p,i)=>`<div style="position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--panel);border:1px solid var(--line)">${MH.urls[p]?`<img src="${esc(MH.urls[p])}" alt="Photo ${i+1}" style="width:100%;height:100%;object-fit:cover">`:''}<button type="button" class="x" style="position:absolute;top:4px;right:4px;min-height:32px;min-width:32px;font-size:16px" data-rmph="o${i}" aria-label="Remove photo ${i+1}">×</button></div>`).join('')}
+ return `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${MH.ph.map((p,i)=>`<div style="position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--panel);border:1px solid var(--line)">${MH.urls[p]?`<a href="${esc(MH.urls[p])}" target="_blank" rel="noopener"><img src="${esc(MH.urls[p])}" alt="Photo ${i+1}" style="width:100%;height:100%;object-fit:cover"></a><button type="button" class="x" style="position:absolute;top:4px;right:4px;min-height:32px;min-width:32px;font-size:15px" data-mdl="${i}" aria-label="Download photo ${i+1}">⬇</button>`:''}</div>`).join('')}
  ${MH.nb.map((b,i)=>`<div style="position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line)"><img src="${esc(b.url)}" alt="New photo ${i+1}" style="width:100%;height:100%;object-fit:cover"><button type="button" class="x" style="position:absolute;top:4px;right:4px;min-height:32px;min-width:32px;font-size:16px" data-rmph="n${i}" aria-label="Remove new photo ${i+1}">×</button></div>`).join('')}</div>
- <p class="note">${n} / ${FK.MAX_PHOTOS} photos</p>${n<FK.MAX_PHOTOS?`<div class="split"><label class="b" style="display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;min-height:48px;background:var(--panel);color:var(--ink);font-size:15px;margin:0">Take photo<input type="file" id="mcam" accept="image/*" capture="environment" hidden></label><label class="b" style="display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;min-height:48px;background:var(--panel);color:var(--ink);font-size:15px;margin:0">From gallery<input type="file" id="mgal" accept="image/*" multiple hidden></label></div>`:''}`}
+ <p class="note">${n} / ${FK.MAX_PHOTOS} photos${MH.ph.length>1?' · <button type="button" class="x" style="display:inline;min-height:32px;font-size:14px;padding:0 8px;width:auto" data-mdlall>Download all</button>':''}</p>${MH.ro?'':n<FK.MAX_PHOTOS?`<div class="split"><label class="b" style="display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;min-height:48px;background:var(--panel);color:var(--ink);font-size:15px;margin:0">Take photo<input type="file" id="mcam" accept="image/*" capture="environment" hidden></label><label class="b" style="display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;min-height:48px;background:var(--panel);color:var(--ink);font-size:15px;margin:0">From gallery<input type="file" id="mgal" accept="image/*" multiple hidden></label></div>`:''}`}
 function mhDraw(){$('mdiag').innerHTML=FK.truckSvg(MH.dm);$('mdmg').innerHTML=mhDmg()}
 function handSheet(h){
- h=h||{date:today(),damages:[],photos:[]};MH={rec:h,dm:(h.damages||[]).map(x=>({...x})),ph:[...(h.photos||[])],nb:[],urls:{}};
+ h=h||{date:today(),damages:[],photos:[]};MH={ro:MADMIN||h.status==='Approved',rec:h,dm:(h.damages||[]).map(x=>({...x})),ph:[...(h.photos||[])],nb:[],urls:{}};
  const sel=(id,opts,v)=>`<select id="${id}"><option value=""></option>${opts.map(o=>`<option ${v===o?'selected':''}>${o}</option>`).join('')}</select>`;
  openSheet(`<div class="sh"><h1>${h.id?esc(h.plate):'New handover'}</h1><button class="x" data-close aria-label="Close">×</button></div>
  <form id="fhand"><datalist id="hpl">${handFleet().map(v=>`<option value="${esc(v.plate)}">${esc([v.depot,v.model].filter(Boolean).join(' · '))}</option>`).join('')}</datalist><datalist id="hrt">${actR().filter(r=>depOk(r.depot)).map(r=>`<option value="${esc(r.route_no)}">${esc(r.depot||'')}</option>`).join('')}</datalist>
@@ -355,13 +356,14 @@ function handSheet(h){
  <label>Overall condition${sel('h_cond',['Good','Fair','Damaged'],h.condition)}</label><label>Condition remarks<textarea id="h_rem">${esc(h.remarks||'')}</textarea></label>
  <label>Damage · tap the drawing where it is</label><div id="mdiag" class="card" style="padding:6px;margin:0"></div><div id="mdmg"></div>
  <label>Photos</label><div id="mph"></div>
- <div class="acts"><button class="b acc" type="submit">Save handover</button>${h.id?'<button class="b" type="button" data-hprint>Print / PDF</button>':''}<button class="b" type="button" data-close>Cancel</button></div></form>`);
- mhDraw();$('mph').innerHTML=mhPh();
+ ${h.id?`<p class="note">${hSt(h)==='Approved'?`<b>Approved</b>${h.approved_by?' by '+esc(h.approved_by):''}. Driver and odometer updated.`:hSt(h)==='Returned'?`<b>Returned</b> by the admin${h.return_note?': '+esc(h.return_note):''}. ${MADMIN?'Waiting for the coordinator to correct it.':'Correct the details and send it for approval again.'}`:`<b>Waiting for approval.</b> ${MADMIN?'Check the photos, damage marks and odometer, then approve it or return it with a reason.':'The driver and odometer are updated once an admin approves it.'}`}</p>`:''}
+ <div class="acts">${MH.ro?'':'<button class="b acc" type="submit">Send for approval</button>'}${h.id&&MADMIN&&hSt(h)==='Pending approval'?'<button class="b acc" type="button" data-mapprove>Approve</button><label>Reason, if returning<input id="mretnote" data-keep></label><button class="b" type="button" data-mreturn>Return to coordinator</button>':''}${h.id?'<button class="b" type="button" data-hprint>Print / PDF</button>':''}<button class="b" type="button" data-close>${MH.ro?'Close':'Cancel'}</button></div></form>`);
+ mhDraw();$('mph').innerHTML=mhPh();if(MH.ro)$('fhand').querySelectorAll('input,select,textarea').forEach(x=>{if(!x.closest('#mph')&&x.dataset.keep===undefined)x.disabled=true});
  if(MH.ph.length)FK.signedUrls(sb,MH.ph).then(u=>{if(!MH)return;MH.urls=u;const e=$('mph');if(e)e.innerHTML=mhPh()});
  $('h_plate').addEventListener('change',()=>{const v=vBy($('h_plate').value);$('h_dep').textContent=v?[v.depot,v.model].filter(Boolean).join(' · '):'Not in the fleet list';
   if(v&&!$('h_route').value){const rd=S.route_days.filter(x=>FK.up(x.plate)===FK.up(v.plate)).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(rd)$('h_route').value=rd.route_no}
   if(v&&!$('h_from').value&&v.driver)$('h_from').value=v.driver});
- $('mdiag').addEventListener('click',e=>{const svg=$('mdiag').querySelector('svg');if(!svg)return;const p=FK.svgPoint(svg,e);MH.dm.push({x:p.x,y:p.y,type:'Scratch',note:''});mhDraw()});
+ $('mdiag').addEventListener('click',e=>{if(MH.ro)return;const svg=$('mdiag').querySelector('svg');if(!svg)return;const p=FK.svgPoint(svg,e);MH.dm.push({x:p.x,y:p.y,type:'Scratch',note:''});mhDraw()});
  $('mdmg').addEventListener('input',e=>{const r=e.target.closest('[data-di]');if(!r)return;const d=MH.dm[+r.dataset.di];if(e.target.dataset.dn!==undefined)d.note=e.target.value;if(e.target.dataset.dt!==undefined)d.type=e.target.value});
  $('mdmg').addEventListener('change',e=>{const r=e.target.closest('[data-di]');if(r&&e.target.dataset.dt!==undefined)MH.dm[+r.dataset.di].type=e.target.value});
  $('mph').addEventListener('change',async e=>{if(!['mcam','mgal'].includes(e.target.id))return;const files=[...e.target.files],room=FK.MAX_PHOTOS-MH.ph.length-MH.nb.length;if(files.length>room)toast(`Up to ${FK.MAX_PHOTOS} photos; added ${room}.`);
@@ -370,13 +372,19 @@ function handSheet(h){
 async function saveHand(btn){
  const v=vBy($('h_plate').value);if(!v){const o=fleetAll().find(x=>FK.up(x.plate)===FK.up($('h_plate').value));toast(o?`${o.plate} belongs to ${o.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`:'That vehicle is not in the fleet list.');return false}
  if(!depOk(v.depot)){toast(`${v.plate} belongs to ${v.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`);return false}
- const rt=$('h_route').value.trim();if(rt&&!S.routes.some(r=>String(r.route_no)===rt)){toast(`Route ${rt} is not on the route list.`);return false}
+ {const rt=$('h_route').value.trim();if(rt&&!S.routes.some(r=>String(r.route_no)===rt)){toast(`Route ${rt} is not on the route list.`);return false}}
+ if(MH.saving)return false;MH.saving=true;try{return await saveHand0(v,btn)}finally{if(MH)MH.saving=false}
+}
+async function saveHand0(v,btn){
+ const rt=$('h_route').value.trim();
  const h=MH.rec,id=h.id||(h.id=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,8))),odo=$('h_odo').value; // keep the id so a retried Save updates the same handover
  if(MH.nb.length){try{const paths=await FK.uploadPhotos(sb,id,MH.nb.map(b=>b.blob));MH.ph.push(...paths);MH.nb=[]}catch(err){toast('Could not upload photos: '+(err.message||err));return false}}
  const body={id,date:$('h_date').value,plate:v.plate,depot:v.depot||null,odo:odo===''?null:num(odo),route_no:rt||null,fuel_level:$('h_fuel').value||null,from_name:$('h_from').value.trim()||null,from_sap:$('h_fsap').value.trim()||null,to_name:$('h_to').value.trim()||null,to_sap:$('h_tsap').value.trim()||null,condition:$('h_cond').value||null,remarks:$('h_rem').value.trim()||null,damages:MH.dm.map(d=>({x:d.x,y:d.y,type:d.type||'Other',note:(d.note||'').trim()})),photos:[...MH.ph]};
- await put('handovers',body);if(body.odo&&body.odo>num(v.odo))await put('vehicles',{id:v.id,plate:v.plate,odo:body.odo});
- toast(`Handover of ${v.plate} saved.`);MH=null;return true;
+ body.status='Pending approval';
+ await put('handovers',body);
+  toast(`Handover of ${v.plate} sent for approval.`);MH=null;return true;
 }
+async function refreshKm(){for(const k of ['vehicles','odometer','handovers']){const {data,error}=await sb.from(k).select('*');if(!error&&data)S[k]=data}scopeToDepots()}
 async function printHand(){const h=MH&&MH.rec;if(!h||!h.id)return;const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print.');return}const urls=await FK.signedUrls(sb,h.photos||[]);w.document.write(FK.handoverHtml(h,vBy(h.plate),urls,new URL('../logo.png',location.href).href));w.document.close();setTimeout(()=>{try{w.print()}catch(_){}},700)}
 
 /* ---------- vehicle sheet ---------- */
@@ -466,6 +474,13 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.deldmg!==undefined&&MH){MH.dm.splice(+t.dataset.deldmg,1);mhDraw()}
  else if(t.dataset.rmph&&MH){const k=t.dataset.rmph,i=+k.slice(1);if(k[0]==='o')MH.ph.splice(i,1);else MH.nb.splice(i,1);$('mph').innerHTML=mhPh()}
  else if(t.dataset.hprint!==undefined)await printHand();
+ else if(t.dataset.mdl!==undefined&&MH){const i=+t.dataset.mdl;try{await FK.downloadPhoto(MH.urls[MH.ph[i]],FK.photoName(MH.rec,i))}catch(_){toast('Could not download the photo.')}}
+ else if(t.dataset.mdlall!==undefined&&MH){for(let i=0;i<MH.ph.length;i++){const u=MH.urls[MH.ph[i]];if(u)try{await FK.downloadPhoto(u,FK.photoName(MH.rec,i))}catch(_){}}}
+ else if(t.dataset.mreturn!==undefined&&MH&&MADMIN){const note=($('mretnote').value||'').trim();if(!note){toast('Write the reason for returning it, so the coordinator knows what to correct.');$('mretnote').focus();return}
+  t.disabled=true;const id=MH.rec.id,pl=MH.rec.plate;const {error}=await sb.from('handovers').update({status:'Returned',return_note:note}).eq('id',id);if(error){t.disabled=false;toast('Could not return: '+error.message);return}
+  const h=S.handovers.find(x=>x.id===id);if(h){h.status='Returned';h.return_note=note}MH=null;closeSheet();render();toast(`Handover of ${pl} returned to the coordinator.`)}
+ else if(t.dataset.mapprove!==undefined&&MH&&MADMIN){t.disabled=true;const id=MH.rec.id,pl=MH.rec.plate;const {error}=await sb.from('handovers').update({status:'Approved'}).eq('id',id);if(error){t.disabled=false;toast('Could not approve: '+error.message);return}
+  MH=null;await refreshKm();closeSheet();toast(`Handover of ${pl} approved: driver and odometer updated.`)}
  else if(t.dataset.sendv){sendSheet(S.vehicles.find(x=>x.id===t.dataset.sendv))}
  else if(t.dataset.deliver){deliverSheet(S.repairs.find(x=>x.id===t.dataset.deliver))}
  else if(t.dataset.eta){etaSheet(S.repairs.find(x=>x.id===t.dataset.eta))}
@@ -477,7 +492,7 @@ document.addEventListener('click',async e=>{
  <p id="pwmsg" class="note" role="status"></p><div class="acts"><button class="b acc" type="submit">Change password</button><button class="b" type="button" data-close>Cancel</button></div></form>`);
  else if(t.dataset.signout!==undefined){await sb.auth.signOut();if(live){sb.removeChannel(live);live=null}for(const k in S)S[k]=[];showLogin()}
 });
-document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('mrp'))mrApply()});
+document.addEventListener('input',e=>{if(e.target.id==='hq'){const q=e.target.value.trim().toLowerCase();document.querySelectorAll('#hlist [data-hk]').forEach(b=>b.style.display=!q||b.dataset.hk.includes(q)?'':'none');return}if(e.target.classList&&e.target.classList.contains('mrp'))mrApply()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)closeSheet()});
 
 /* ---------- render ---------- */

@@ -161,6 +161,14 @@
     const m = {}; for (const x of data || []) if (x.signedUrl) m[x.path] = x.signedUrl; return m;
   }
 
+  // Save a photo to the device (signed URLs are on another site, so fetch it first).
+  async function downloadPhoto(url, filename) {
+    const r = await fetch(url); if (!r.ok) throw new Error('Download failed');
+    const b = await r.blob(), u = URL.createObjectURL(b), a = document.createElement('a');
+    a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+  }
+  const photoName = (h, i) => `handover-${String(h.plate || '').replace(/\W+/g, '')}-${h.date || ''}-${i + 1}.jpg`;
+
   /* ---------- printable handover sheet ---------- */
   function fdate(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : ''; }
   function handoverHtml(h, v, urls, logo) {
@@ -183,7 +191,7 @@
       <p style="color:#666;font-size:10px;margin-top:14px">Entered by ${esc(h.entered_by || '')}</p></body></html>`;
   }
 
-  const api = { up, normDepot, plateFrom, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
+  const api = { downloadPhoto, photoName, up, normDepot, plateFrom, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
   g.FleetKit = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
