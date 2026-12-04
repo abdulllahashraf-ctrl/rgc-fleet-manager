@@ -57,7 +57,8 @@
   window.supabase = { createClient: () => ({
     auth: {
       getSession: async () => ({ data: { session: sess } }),
-      signInWithPassword: async ({ email, password }) => password === 'test' ? (sess = { user: { email: email.toLowerCase() } }, { data: { session: sess }, error: null }) : { data: null, error: { message: 'Invalid login credentials' } },
+      updateUser: async ({ password }) => { if (!sess) return { error: { message: 'not signed in' } }; (D.__pw = D.__pw || {})[sess.user.email] = password; return { data: {}, error: null }; },
+      signInWithPassword: async ({ email, password }) => password === ((D.__pw || {})[email.toLowerCase()] || 'test') ? (sess = { user: { email: email.toLowerCase() } }, { data: { session: sess }, error: null }) : { data: null, error: { message: 'Invalid login credentials' } },
       signOut: async () => { sess = null; }
     },
     rpc: async (name, a) => {

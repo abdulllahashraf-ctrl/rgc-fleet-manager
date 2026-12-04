@@ -257,7 +257,7 @@ function vMore(){
  ${rows.length?`<h2>Highest-cost vehicles this month</h2><div class="list">${rows.slice(0,10).map(x=>`<button class="item" data-veh="${esc(x.v.id)}"><span class="m"><span class="t">${esc(plateTxt(x.v))}</span><span class="s" style="display:block">${esc(grp(x.v))}</span></span><span class="r"><b>${esc(aed(x.c.total))}</b></span></button>`).join('')}</div>`:''}
  <h2>Needs action</h2><div class="list"><a class="item" href="#alerts" style="text-decoration:none"><span class="m"><span class="t">Alerts</span><span class="s" style="display:block">Overdue renewals, late deliveries, services due, jobs waiting for PO</span></span><span class="r">${alerts().count?`<span class="pill hot">${alerts().count}</span>`:''} ›</span></a></div>
  <h2>Full system</h2><div class="list"><a class="item" href="../#dashboard" style="text-decoration:none"><span class="m"><span class="t">Open the full web app</span><span class="s" style="display:block">Expenses, tyres, permits, odometer, availability reports and exports</span></span><span class="r">›</span></a></div>
- <h2>Account</h2><div class="card"><div class="kv"><dt>Signed in as</dt><dd>${esc(ME)}</dd></div><div class="acts"><button class="b" data-signout>Sign out</button></div></div>
+ <h2>Account</h2><div class="card"><div class="kv"><dt>Signed in as</dt><dd>${esc(ME)}</dd></div><div class="acts"><button class="b" data-chpw>Change password</button><button class="b" data-signout>Sign out</button></div></div>
  <p class="note">To install: on iPhone tap Share, then Add to Home Screen. On Android tap the menu, then Install app or Add to Home screen.</p>`;
 }
 
@@ -425,7 +425,15 @@ function etaSheet(r){
 
 /* ---------- actions ---------- */
 document.addEventListener('submit',async e=>{
- const f=e.target;if(!['fsend','fdel','feta','lform','fhand'].includes(f.id))return;e.preventDefault();
+ const f=e.target;if(f.id==='fchpw'){e.preventDefault();const m=$('pwmsg'),a=$('pw0').value,b=$('pw1').value,c=$('pw2').value,btn=f.querySelector('[type=submit]');
+  if(b.length<8){m.textContent='The new password needs at least 8 characters.';return}
+  if(b!==c){m.textContent='The two new passwords are different.';return}
+  if(b===a){m.textContent='Choose a password different from the current one.';return}
+  btn.disabled=true;m.textContent='Checking…';const chk=await sb.auth.signInWithPassword({email:ME,password:a});
+  if(chk.error){btn.disabled=false;m.textContent='The current password is wrong.';return}
+  const {error}=await sb.auth.updateUser({password:b});btn.disabled=false;if(error){m.textContent='Could not change it: '+error.message;return}
+  closeSheet();toast('Password changed.');return}
+ if(!['fsend','fdel','feta','lform','fhand'].includes(f.id))return;e.preventDefault();
  const btn=f.querySelector('[type=submit]');
  if(f.id==='lform'){$('lmsg').textContent='Signing in…';const {data,error}=await sb.auth.signInWithPassword({email:$('lemail').value.trim(),password:$('lpass').value});if(error){$('lmsg').textContent=error.message==='Invalid login credentials'?'Wrong email or password.':error.message;return}enter(data.session);return}
  btn.disabled=true;
@@ -461,6 +469,12 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.sendv){sendSheet(S.vehicles.find(x=>x.id===t.dataset.sendv))}
  else if(t.dataset.deliver){deliverSheet(S.repairs.find(x=>x.id===t.dataset.deliver))}
  else if(t.dataset.eta){etaSheet(S.repairs.find(x=>x.id===t.dataset.eta))}
+ else if(t.dataset.chpw!==undefined)openSheet(`<div class="sh"><h1>Change password</h1><button class="x" data-close aria-label="Close">×</button></div>
+ <form id="fchpw"><p class="note">Use at least 8 characters, and don't reuse a password from another site.</p>
+ <label>Current password<input id="pw0" type="password" autocomplete="current-password" required></label>
+ <label>New password<input id="pw1" type="password" autocomplete="new-password" minlength="8" required></label>
+ <label>New password again<input id="pw2" type="password" autocomplete="new-password" minlength="8" required></label>
+ <p id="pwmsg" class="note" role="status"></p><div class="acts"><button class="b acc" type="submit">Change password</button><button class="b" type="button" data-close>Cancel</button></div></form>`);
  else if(t.dataset.signout!==undefined){await sb.auth.signOut();if(live){sb.removeChannel(live);live=null}for(const k in S)S[k]=[];showLogin()}
 });
 document.addEventListener('input',e=>{if(e.target.classList&&e.target.classList.contains('mrp'))mrApply()});

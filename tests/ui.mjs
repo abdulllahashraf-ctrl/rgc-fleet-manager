@@ -313,6 +313,16 @@ await test('coordinator sees only vehicles of their depots and no Masters', asyn
   await go(p, 'm_vehicles'); ok((await p.textContent('main')).includes('Only admins'), 'coordinator can open Masters');
   return p;
 });
+await test('change password: checks the current one, then the new one works', async () => {
+  const p = await open(WEB, { email: 'coord@test.local' });
+  await p.click('#chpw'); await p.fill('#pw0', 'wrong'); await p.fill('#pw1', 'NewPass#2026'); await p.fill('#pw2', 'NewPass#2026'); await p.click('#pwsave'); await p.waitForTimeout(150);
+  ok((await p.textContent('#pwmsg')).includes('current password is wrong'), 'wrong current password accepted');
+  await p.fill('#pw0', 'test'); await p.fill('#pw2', 'Different#1'); await p.click('#pwsave'); await p.waitForTimeout(100);
+  ok((await p.textContent('#pwmsg')).includes('different'), 'mismatch not caught');
+  await p.fill('#pw2', 'NewPass#2026'); await p.click('#pwsave'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => window.__DB.__pw['coord@test.local'] === 'NewPass#2026'), 'password not changed');
+  return p;
+});
 await test('Import Excel previews and applies under-repair changes', async () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['S.No.', 'Vehicle No.', 'Workshop', 'Depot', 'Coordinator', 'Complaint / Work Description', 'Date In', 'Days', 'Ideal Days', 'Ageing', 'Delivery Date', 'Remarks'],
