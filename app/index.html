@@ -469,112 +469,141 @@ function misData(){
 }
 const KL={work:'Workshop',tyres:'Tyres',fuel:'Fuel',exp:'Other expenses',permits:'Permits & registration',fines:'Traffic fines'};
 const mName=m=>new Date(m+'-01T00:00:00').toLocaleDateString('en-GB',{month:'short',year:'numeric'});
-/* ---------- Fleet KPIs: monthly trend of availability, repair turnaround, fuel cost per km, maintenance cost ---------- */
+/* ---------- Fleet KPIs: availability, repair turnaround, fuel cost per km, maintenance cost ---------- */
+// One or two months selected: day by day from the 1st to the month end. Three or more: one point per month.
 const KQ={from:null,to:MON,depot:''};
 const KCOL={a:'light-dark(#257de0,#338ced)',b:'light-dark(#f47230,#e76624)'},KHEX={a:'#257de0',b:'#f47230'};
 const mLabel=m=>new Date(m+'-01T00:00:00').toLocaleDateString('en-GB',{month:'short',year:'2-digit'});
+const dLabel=d=>new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 // working days (Sunday off, as on the Availability page) after the breakdown day up to the day back on the road
 function workDaysBetween(a,b){if(!a||!b||b<=a)return 0;let n=0;const d=new Date(a+'T00:00:00'),e=new Date(b+'T00:00:00');for(d.setDate(d.getDate()+1);d<=e;d.setDate(d.getDate()+1))if(d.getDay()!==0)n++;return n}
 const depOkK=p=>{if(!KQ.depot)return true;const v=vByPlate(p);return !!v&&v.depot===KQ.depot};
 const MAINT_EXCL=new Set(JOB_EXCL);
 function kpiStart(){const ms=[...S.repairs.map(r=>ld(r.in_at).slice(0,7)),...S.jobs.map(j=>String(j.date||'').slice(0,7)),...S.expenses.map(e=>String(e.date||'').slice(0,7)),...S.fuel.map(f=>String(f.date||'').slice(0,7)),...S.odometer.map(o=>o.month)].filter(m=>/^\d{4}-\d{2}$/.test(m)&&m<=MON).sort();
  return ms.length?ms[0]:MON}
-function kpiData(){const from=KQ.from||(()=>{const s=kpiStart(),y=prevMonthOf(MON,11);return s>y?s:y})(),months=monthsBetween(from,KQ.to);
+const kFrom=()=>KQ.from||(()=>{const s=kpiStart(),y=prevMonthOf(MON,11);return s>y?s:y})();
+// availability of one month: per working day (av, F) for the depot filter
+function availMonth(m){const A=availData(m),fl=A.fleet.filter(v=>!KQ.depot||v.depot===KQ.depot),F=fl.length;
+ return {F,days:A.daily.map((x,i)=>x.av===undefined||!F?{ds:x.ds,v:null}:{ds:x.ds,v:fl.filter(v=>A.grid[String(v.plate).toUpperCase()][i]===1).length/F*100})}}
+function maintOf(m){let jb=0,pc=0;const jd={},pd={},day=d=>String(d||'').slice(0,10);
+ for(const r of S.jobs)if(inMon(r,m)&&depOkK(r.plate)){let a=0;for(const l of jobLines(r))a+=num(l.amount);jb+=a;jd[day(r.date)]=(jd[day(r.date)]||0)+a}
+ for(const r of S.expenses)if(r.payment_type==='Petty cash'&&!MAINT_EXCL.has(r.category)&&depOkK(r.plate)){const a=alloc(r,m);if(!a)continue;pc+=a;const k=inMon(r,m)?day(r.date):m+'-01';pd[k]=(pd[k]||0)+a}
+ return {jb,pc,jd,pd}}
+function kpiData(){const from=kFrom(),months=monthsBetween(from,KQ.to),daily=months.length<=2,td=today();
  const repStart=S.repairs.length?S.repairs.map(r=>ld(r.in_at).slice(0,7)).sort()[0]:null;
  const costStart=[...S.jobs.map(j=>String(j.date||'').slice(0,7)),...S.expenses.map(e=>String(e.date||'').slice(0,7))].filter(Boolean).sort()[0]||null;
- return months.map(m=>{const o={m};
-  // 1. availability: trucks and tractors available / fleet, each working day, averaged
-  if(repStart&&m>=repStart&&m<=MON){const A=availData(m),fl=A.fleet.filter(v=>!KQ.depot||v.depot===KQ.depot),F=fl.length;const days=A.daily.map((x,i)=>({x,i})).filter(({x})=>x.av!==undefined);
-   if(F&&days.length){o.avail=days.reduce((s,{i})=>s+fl.filter(v=>A.grid[String(v.plate).toUpperCase()][i]===1).length/F,0)/days.length*100;o.availN=F;o.availDays=days.length}}
-  // 2. repair turnaround: working days from breakdown to back on the road, per job finished in the month
-  const done=S.repairs.filter(r=>r.out_at&&ld(r.out_at).slice(0,7)===m&&depOkK(r.plate));
-  if(done.length){o.tat=done.reduce((s,r)=>s+workDaysBetween(ld(r.in_at),ld(r.out_at)),0)/done.length;o.tatN=done.length}
-  // 3. fuel cost per km: fuel (Lootah + petty cash) / km run, for vehicles with both readings and fuel
-  const mr=mileRows(m).filter(r=>!r.hrs&&r.kmr>0&&r.fuelAmt>0&&(!KQ.depot||r.v.depot===KQ.depot));
-  const kmT=mr.reduce((s,r)=>s+r.kmr,0),fT=mr.reduce((s,r)=>s+r.fuelAmt,0);if(kmT>0){o.cpk=fT/kmT;o.cpkKm=kmT;o.cpkN=mr.length;o.cpkFuel=fT}
-  // 4. maintenance cost: workshop jobs + maintenance bills paid by petty cash
-  if(costStart&&m>=costStart&&m<=MON){let jb=0,pc=0;for(const r of S.jobs)if(inMon(r,m)&&depOkK(r.plate))for(const l of jobLines(r))jb+=num(l.amount);
-   for(const r of S.expenses)if(r.payment_type==='Petty cash'&&!MAINT_EXCL.has(r.category)&&depOkK(r.plate)){const a=alloc(r,m);if(a)pc+=a}
-   o.mJobs=jb;o.mPetty=pc;o.maint=jb+pc}
-  return o})}
+ const finished=S.repairs.filter(r=>r.out_at&&depOkK(r.plate)).map(r=>({r,out:ld(r.out_at),d:workDaysBetween(ld(r.in_at),ld(r.out_at))}));
+ const D={mode:daily?'day':'month',from,to:KQ.to,months,label:months.length>1?`${mLabel(months[0])} – ${mLabel(months[months.length-1])}`:new Date(months[0]+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'}),S:{}};
+ // whole-period figures (headline)
+ const av=months.filter(m=>repStart&&m>=repStart&&m<=MON).map(availMonth),avDays=av.flatMap(a=>a.days.filter(x=>x.v!=null));
+ const fin=finished.filter(x=>months.includes(x.out.slice(0,7)));
+ const mr=months.flatMap(m=>mileRows(m).filter(r=>!r.hrs&&r.kmr>0&&r.fuelAmt>0&&(!KQ.depot||r.v.depot===KQ.depot)));
+ const mt=months.filter(m=>costStart&&m>=costStart&&m<=MON).map(maintOf);
+ D.total={avail:avDays.length?avDays.reduce((s,x)=>s+x.v,0)/avDays.length:null,availN:av.length?av[av.length-1].F:0,availDays:avDays.length,
+  tat:fin.length?fin.reduce((s,x)=>s+x.d,0)/fin.length:null,tatN:fin.length,
+  cpk:mr.reduce((s,r)=>s+r.kmr,0)>0?mr.reduce((s,r)=>s+r.fuelAmt,0)/mr.reduce((s,r)=>s+r.kmr,0):null,cpkKm:mr.reduce((s,r)=>s+r.kmr,0),cpkN:new Set(mr.map(r=>r.v.plate)).size,
+  maint:mt.length?mt.reduce((s,x)=>s+x.jb+x.pc,0):null,mJobs:mt.reduce((s,x)=>s+x.jb,0),mPetty:mt.reduce((s,x)=>s+x.pc,0)};
+ if(daily){const days=months.flatMap(m=>{const [y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();return Array.from({length:n},(_,i)=>`${m}-${pad2(i+1)}`)});
+  const avBy={};months.forEach(m=>{if(repStart&&m>=repStart&&m<=MON)for(const x of availMonth(m).days)avBy[x.ds]=x.v});
+  const mByDay={};mt.forEach(x=>{for(const [k,v] of Object.entries(x.jd))(mByDay[k]??={j:0,p:0}).j+=v;for(const [k,v] of Object.entries(x.pd))(mByDay[k]??={j:0,p:0}).p+=v});
+  D.S.avail=days.map(d=>({lab:dLabel(d),v:d>td?null:avBy[d]??null,note:''}));
+  D.S.tat=days.map(d=>{const f=fin.filter(x=>x.out===d);return {lab:dLabel(d),v:f.length?f.reduce((s,x)=>s+x.d,0)/f.length:null,note:f.length?`${f.length} job${f.length>1?'s':''}: ${f.map(x=>x.r.plate).join(', ')}`:''}});
+  const maintOn=costStart&&months.some(m=>m>=costStart);
+  D.S.maint=days.map(d=>{const o=mByDay[d]||{j:0,p:0};return {lab:dLabel(d),v:maintOn&&d<=td?o.j+o.p:null,mJobs:o.j,mPetty:o.p,note:''}});
+  // odometer is read once a month, so fuel cost per km is shown by depot (or by vehicle inside one depot) for the period
+  const by={};for(const r of mr){const k=KQ.depot?r.v.plate:(r.v.depot||'Not set');const o=by[k]??={km:0,f:0,n:new Set()};o.km+=r.kmr;o.f+=r.fuelAmt;o.n.add(r.v.plate)}
+  D.S.cpk=Object.entries(by).map(([k,o])=>({lab:k,v:o.f/o.km,note:`${Math.round(o.km).toLocaleString('en-AE')} km, ${o.n.size} vehicle${o.n.size>1?'s':''}`})).sort((a,b)=>b.v-a.v).slice(0,KQ.depot?20:14);
+ }else{
+  D.S.avail=months.map(m=>{const i=months.indexOf(m),a=(repStart&&m>=repStart&&m<=MON)?availMonth(m):null,w=a?a.days.filter(x=>x.v!=null):[];return {lab:mLabel(m),v:w.length?w.reduce((s,x)=>s+x.v,0)/w.length:null,note:w.length?`${a.F} vehicles, ${w.length} working days`:''}});
+  D.S.tat=months.map(m=>{const f=finished.filter(x=>x.out.slice(0,7)===m);return {lab:mLabel(m),v:f.length?f.reduce((s,x)=>s+x.d,0)/f.length:null,note:f.length?`${f.length} job${f.length>1?'s':''} finished`:''}});
+  D.S.cpk=months.map(m=>{const rr=mileRows(m).filter(r=>!r.hrs&&r.kmr>0&&r.fuelAmt>0&&(!KQ.depot||r.v.depot===KQ.depot)),k=rr.reduce((s,r)=>s+r.kmr,0),f=rr.reduce((s,r)=>s+r.fuelAmt,0);return {lab:mLabel(m),v:k>0?f/k:null,note:k>0?`${Math.round(k).toLocaleString('en-AE')} km, ${rr.length} vehicles`:''}});
+  D.S.maint=months.map(m=>{if(!(costStart&&m>=costStart&&m<=MON))return {lab:mLabel(m),v:null};const x=maintOf(m);return {lab:mLabel(m),v:x.jb+x.pc,mJobs:x.jb,mPetty:x.pc,note:`jobs ${aed(x.jb)} · petty cash ${aed(x.pc)}`}});
+ }
+ return D}
 const KPIS=[
- {k:'avail',no:'01',t:'Fleet availability',u:'%',how:'Trucks and tractors available ÷ total fleet, each working day (Sunday off), averaged for the month. A vehicle in the workshop counts as not available.',fmt:v=>v.toFixed(1)+'%',ax:v=>Math.round(v)+'%',better:'up'},
- {k:'tat',no:'02',t:'Repair turnaround time',u:'days',how:'Working days from breakdown (in workshop) to back on the road, averaged over the workshop jobs finished in the month.',fmt:v=>v.toFixed(1)+' days',ax:v=>(Math.round(v*10)/10)+'',better:'down'},
- {k:'cpk',no:'03',t:'Fuel cost per km',u:'AED/km',how:'Total fuel cost (Lootah credit + petty cash) ÷ total km driven from the odometer readings, for the vehicles with both.',fmt:v=>'AED '+v.toFixed(2),ax:v=>v.toFixed(2),better:'down'},
- {k:'maint',no:'04',t:'Maintenance cost',u:'AED',how:'Workshop jobs + maintenance bills paid by petty cash (fuel, permits, fines, parking and similar are left out).',fmt:v=>aed(v),ax:v=>v>=1000?Math.round(v/1000)+'k':Math.round(v)+'',better:'down',stack:[['mJobs','Workshop jobs','a'],['mPetty','Petty cash','b']]}];
+ {k:'avail',no:'01',t:'Fleet availability',how:'Trucks and tractors available ÷ total fleet, each working day (Sunday off), averaged. A vehicle in the workshop counts as not available.',fmt:v=>v.toFixed(1)+'%',ax:v=>Math.round(v)+'%',better:'up'},
+ {k:'tat',no:'02',t:'Repair turnaround time',how:'Working days from breakdown (in workshop) to back on the road, averaged over the workshop jobs finished.',dayHow:'Each point is the average of the jobs finished that day.',fmt:v=>v.toFixed(1)+' days',ax:v=>(Math.round(v*10)/10)+'',better:'down'},
+ {k:'cpk',no:'03',t:'Fuel cost per km',how:'Total fuel cost (Lootah credit + petty cash) ÷ total km driven from the odometer readings, for the vehicles with both.',dayHow:'Odometer readings are taken once a month, so for one or two months this is shown by depot (by vehicle when one depot is selected) instead of by day.',fmt:v=>'AED '+v.toFixed(2),ax:v=>v.toFixed(2),better:'down'},
+ {k:'maint',no:'04',t:'Maintenance cost',how:'Workshop jobs + maintenance bills paid by petty cash (fuel, permits, fines, parking and similar are left out).',dayHow:'Each bar is the jobs and petty-cash bills dated that day.',fmt:v=>aed(v),ax:v=>v>=1000?(Math.round(v/100)/10)+'k':Math.round(v)+'',better:'down',stack:[['mJobs','Workshop jobs','a'],['mPetty','Petty cash','b']]}];
+const kBars=(K,D)=>K.stack||(K.k==='cpk'&&D.mode==='day');
 const niceStep=v=>{if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p};
-// one chart as SVG; c = colours ({ink,mute,line,a,b} as CSS colours: vars on the page, hex for export)
-function kpiSvg(K,rows,c,H=250){const W=640,L=52,R=16,T=18,B=34,pw=W-L-R,ph=H-T-B,n=rows.length,step=pw/Math.max(n,1),vals=rows.map(r=>r[K.k]).filter(v=>v!=null);
+// one chart as SVG; c = colours (CSS vars on the page, hex for export)
+function kpiSvg(K,D,c,H=250){const rows=D.S[K.k],W=640,L=52,R=16,T=18,B=34,pw=W-L-R,ph=H-T-B,n=rows.length,step=pw/Math.max(n,1),vals=rows.map(r=>r.v).filter(v=>v!=null),bars=kBars(K,D);
+ let g=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(K.t)}, ${esc(D.label)}" style="font-family:Helvetica,Arial,sans-serif;font-size:11px;display:block">`;
+ if(!vals.length)return g+`<text x="${L+pw/2}" y="${T+ph/2}" text-anchor="middle" style="fill:${c.mute};font-size:13px">No data for this period yet</text></svg>`;
  let lo=0,top=Math.max(...vals,0)*1.05;if(K.k==='avail'){lo=Math.max(0,Math.floor((Math.min(...vals,100)-5)/10)*10);top=100}
  const st=niceStep((top-lo)/4||1),ticks=Math.max(1,Math.ceil((top-lo)/st-1e-9)),hi=lo+st*ticks;
  const y=v=>T+ph-(v-lo)/(hi-lo||1)*ph,x=i=>L+step*i+step/2;
- let g=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(K.t)} by month" style="font-family:Helvetica,Arial,sans-serif;font-size:11px;display:block">`;
- for(let i=0;i<=ticks;i++){const v=lo+(hi-lo)*i/ticks,yy=y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" style="stroke:${c.line};stroke-width:1"/><text x="${L-8}" y="${yy+4}" text-anchor="end" style="fill:${c.mute}">${esc(K.ax(v))}</text>`}
- rows.forEach((r,i)=>{if(n<=14||i%2===0||i===n-1)g+=`<text x="${x(i)}" y="${H-12}" text-anchor="middle" style="fill:${c.mute}">${esc(mLabel(r.m))}</text>`});
- if(!vals.length)return g+`<text x="${L+pw/2}" y="${T+ph/2}" text-anchor="middle" style="fill:${c.mute};font-size:13px">No data for these months yet</text></svg>`;
- if(K.stack){const bw=Math.min(36,step*0.6);rows.forEach((r,i)=>{if(r[K.k]==null)return;let base=0;K.stack.forEach(([f,lab,col],si)=>{const v=r[f]||0;if(v<=0)return;const y1=y(base+v),y0=y(base),top=si===K.stack.length-1||!K.stack.slice(si+1).some(([f2])=>(r[f2]||0)>0);
-   const h=Math.max(0,y0-y1-(base>0?2:0));g+=`<rect x="${x(i)-bw/2}" y="${y1}" width="${bw}" height="${h}" rx="${top?4:0}" style="fill:${c[col]}"><title>${esc(mLabel(r.m))} · ${esc(lab)}: ${esc(aed(v))}</title></rect>`;base+=v});
-   g+=`<rect x="${x(i)-step/2}" y="${T}" width="${step}" height="${ph}" style="fill:transparent"><title>${esc(mLabel(r.m))}: ${esc(K.fmt(r[K.k]))} (jobs ${esc(aed(r.mJobs))}, petty cash ${esc(aed(r.mPetty))})</title></rect>`})}
- else{let d='',pen=false;rows.forEach((r,i)=>{const v=r[K.k];if(v==null){pen=false;return}d+=(pen?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1);pen=true});
+ for(let i=0;i<=ticks;i++){const v=lo+st*i,yy=y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" style="stroke:${c.line};stroke-width:1"/><text x="${L-8}" y="${yy+4}" text-anchor="end" style="fill:${c.mute}">${esc(K.ax(v))}</text>`}
+ const every=Math.max(1,Math.ceil(n/(K.k==='cpk'&&D.mode==='day'?n:10)));
+ rows.forEach((r,i)=>{if(i%every===0||(i===n-1&&n<=14))g+=`<text x="${x(i)}" y="${H-12}" text-anchor="middle" style="fill:${c.mute}">${esc(r.lab.length>10?r.lab.slice(0,9)+'…':r.lab)}</text>`});
+ if(bars){const bw=Math.max(2,Math.min(36,step*0.7));rows.forEach((r,i)=>{if(r.v==null||r.v<=0)return;const parts=K.stack?K.stack.map(([f,lab,col])=>[r[f]||0,lab,col]):[[r.v,K.t,'a']];let base=0;
+   const last=parts.map(p=>p[0]>0).lastIndexOf(true);
+   parts.forEach(([v,lab,col],si)=>{if(v<=0)return;const y1=y(base+v),y0=y(base),h=Math.max(0.5,y0-y1-(base>0?2:0));g+=`<rect x="${x(i)-bw/2}" y="${y1}" width="${bw}" height="${h}" rx="${si===last?Math.min(4,bw/3):0}" style="fill:${c[col]}"></rect>`;base+=v});
+   g+=`<rect x="${x(i)-step/2}" y="${T}" width="${step}" height="${ph}" style="fill:transparent"><title>${esc(r.lab)}: ${esc(K.fmt(r.v))}${K.stack?` (jobs ${esc(aed(r.mJobs||0))}, petty cash ${esc(aed(r.mPetty||0))})`:''}${r.note?' · '+esc(r.note):''}</title></rect>`})}
+ else{let d='';rows.forEach((r,i)=>{if(r.v==null)return;d+=(d?'L':'M')+x(i).toFixed(1)+' '+y(r.v).toFixed(1)});
   g+=`<path d="${d}" style="fill:none;stroke:${c.a};stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>`;
-  rows.forEach((r,i)=>{const v=r[K.k];if(v==null)return;g+=`<circle cx="${x(i)}" cy="${y(v)}" r="4" style="fill:${c.a};stroke:${c.bg};stroke-width:2"/><rect x="${x(i)-step/2}" y="${T}" width="${step}" height="${ph}" style="fill:transparent"><title>${esc(mLabel(r.m))}: ${esc(K.fmt(v))}</title></rect>`})}
-
+  const rr=n>40?3:4;rows.forEach((r,i)=>{if(r.v==null)return;g+=`<circle cx="${x(i)}" cy="${y(r.v)}" r="${rr}" style="fill:${c.a};stroke:${c.bg};stroke-width:1.5"/><rect x="${x(i)-step/2}" y="${T}" width="${step}" height="${ph}" style="fill:transparent"><title>${esc(r.lab)}: ${esc(K.fmt(r.v))}${r.note?' · '+esc(r.note):''}</title></rect>`})}
  return g+'</svg>'}
 const KPAGE={ink:'var(--ink)',mute:'var(--mute)',line:'var(--line)',bg:'var(--panel)',a:KCOL.a,b:KCOL.b},KEXP={ink:'#191919',mute:'#666666',line:'#e3e3e3',bg:'#ffffff',a:KHEX.a,b:KHEX.b};
-function kpiNote(K,r){if(!r)return '';return K.k==='avail'?`${r.availN} vehicles, ${r.availDays} working days`:K.k==='tat'?`${r.tatN} job${r.tatN>1?'s':''} finished`:K.k==='cpk'?`${Math.round(r.cpkKm).toLocaleString('en-AE')} km, ${r.cpkN} vehicles`:`jobs ${aed(r.mJobs)} · petty cash ${aed(r.mPetty)}`}
-function kpiLatest(K,rows){const w=rows.filter(r=>r[K.k]!=null);const a=w[w.length-1],b=w[w.length-2];if(!a)return {txt:'No data yet',sub:''};
- let sub=`${mLabel(a.m)} · ${kpiNote(K,a)}`;if(b){const d=a[K.k]-b[K.k],good=K.better==='up'?d>0:d<0;if(Math.abs(d)>1e-9)sub+=` · ${d>0?'▲':'▼'} ${K.k==='maint'?aed(Math.abs(d)):K.k==='avail'?Math.abs(d).toFixed(1)+' pts':K.k==='cpk'?Math.abs(d).toFixed(2):Math.abs(d).toFixed(1)} vs ${mLabel(b.m)} (${good?'better':'worse'})`}
- return {txt:K.fmt(a[K.k]),sub}}
-function vKpi(){const rows=kpiData(),from=rows[0]?rows[0].m:KQ.to,deps=DEPOTS;
- return `<h1>Fleet KPIs</h1><p class="sub">Monthly trend of the four fleet KPIs, calculated from the app's own records. Export them as PowerPoint or PDF, one chart per KPI.</p>
- <div class="bar"><label class="rl" style="display:flex;gap:6px;align-items:center">From<input id="kfrom" type="month" value="${esc(from)}" max="${MON}" style="width:auto"></label><label class="rl" style="display:flex;gap:6px;align-items:center">To<input id="kto" type="month" value="${esc(KQ.to)}" max="${MON}" style="width:auto"></label>
- <select id="kdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${deps.map(d=>`<option ${KQ.depot===d?'selected':''}>${esc(d)}</option>`).join('')}</select><span class="grow"></span>
+function kpiNote(K,t){return K.k==='avail'?`${t.availN} vehicles, ${t.availDays} working days`:K.k==='tat'?`${t.tatN} job${t.tatN===1?'':'s'} finished`:K.k==='cpk'?`${Math.round(t.cpkKm).toLocaleString('en-AE')} km, ${t.cpkN} vehicles`:`jobs ${aed(t.mJobs)} · petty cash ${aed(t.mPetty)}`}
+// headline: the whole selected period; for a monthly view also the change against the month before the last
+function kpiLatest(K,D){const t=D.total;if(t[K.k]==null)return {txt:'No data yet',sub:D.label};let sub=`${D.label} · ${kpiNote(K,t)}`;
+ if(D.mode==='month'){const w=D.S[K.k].filter(r=>r.v!=null),a=w[w.length-1],b=w[w.length-2];if(a)sub+=` · ${a.lab}: ${K.fmt(a.v)}`;if(a&&b){const d=a.v-b.v,good=K.better==='up'?d>0:d<0;if(Math.abs(d)>1e-9)sub+=` (${d>0?'▲':'▼'} ${K.k==='maint'?aed(Math.abs(d)):K.k==='avail'?Math.abs(d).toFixed(1)+' pts':K.k==='cpk'?Math.abs(d).toFixed(2):Math.abs(d).toFixed(1)} vs ${b.lab}, ${good?'better':'worse'})`}}
+ return {txt:K.fmt(t[K.k]),sub}}
+const kHow=(K,D)=>K.how+(D.mode==='day'&&K.dayHow?' '+K.dayHow:'');
+function vKpi(){const D=kpiData();
+ return `<h1>Fleet KPIs</h1><p class="sub">The four fleet KPIs for the period you choose: one or two months are shown day by day, three or more month by month. Export them as PowerPoint or PDF, one chart per KPI.</p>
+ <div class="bar"><label class="rl" style="display:flex;gap:6px;align-items:center">From<input id="kfrom" type="month" value="${esc(D.from)}" max="${MON}" style="width:auto"></label><label class="rl" style="display:flex;gap:6px;align-items:center">To<input id="kto" type="month" value="${esc(KQ.to)}" max="${MON}" style="width:auto"></label>
+ <select id="kdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${KQ.depot===d?'selected':''}>${esc(d)}</option>`).join('')}</select><span class="grow"></span>
  <button type="button" data-kpptx>Export PowerPoint</button><button type="button" class="pri" data-kpdf>Export PDF</button></div>
- <div class="kgrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px">${KPIS.map(K=>{const lt=kpiLatest(K,rows);return `<div class="card" style="margin:0"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap"><h2 style="margin:0">${K.no} · ${esc(K.t)}</h2><b style="font-size:22px">${esc(lt.txt)}</b></div>
+ <div class="kgrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px">${KPIS.map(K=>{const lt=kpiLatest(K,D),rows=D.S[K.k];return `<div class="card" style="margin:0"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap"><h2 style="margin:0">${K.no} · ${esc(K.t)}</h2><b style="font-size:22px">${esc(lt.txt)}</b></div>
   <p class="note" style="margin:2px 0 8px">${esc(lt.sub)}</p>
   ${K.stack?`<p class="note" style="margin:0 0 4px">${K.stack.map(([,l,c])=>`<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${KCOL[c]};margin-right:4px;vertical-align:-1px"></span>${esc(l)}`).join(' &nbsp; ')}</p>`:''}
-  ${kpiSvg(K,rows,KPAGE)}<p class="note" style="margin:6px 0 0">${esc(K.how)}</p>
-  <details><summary class="note" style="cursor:pointer">Values by month</summary><div class="scroll"><table><thead><tr><th>Month</th><th class="n">${esc(K.t)}</th><th>Based on</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(mLabel(r.m))}</td><td class="n">${r[K.k]!=null?esc(K.fmt(r[K.k])):'–'}</td><td>${r[K.k]!=null?esc(kpiNote(K,r)):''}</td></tr>`).join('')}</tbody></table></div></details></div>`}).join('')}</div>`}
+  ${kpiSvg(K,D,KPAGE)}<p class="note" style="margin:6px 0 0">${esc(kHow(K,D))}</p>
+  <details><summary class="note" style="cursor:pointer">Values</summary><div class="scroll"><table><thead><tr><th>${K.k==='cpk'&&D.mode==='day'?(KQ.depot?'Vehicle':'Depot'):D.mode==='day'?'Day':'Month'}</th><th class="n">${esc(K.t)}</th><th>Based on</th></tr></thead><tbody>${rows.filter(r=>D.mode==='month'||r.v!=null).map(r=>`<tr><td>${esc(r.lab)}</td><td class="n">${r.v!=null?esc(K.fmt(r.v)):'–'}</td><td>${esc(r.note||'')}</td></tr>`).join('')||'<tr><td colspan="3">No data</td></tr>'}</tbody></table></div></details></div>`}).join('')}</div>`}
 async function loadLib(url,glob){if(window[glob])return window[glob];await new Promise((ok,no)=>{const s=document.createElement('script');s.src=url;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+url));document.head.appendChild(s)});return window[glob]}
-const kTitle=()=>{const r=kpiData();return {rows:r,range:r.length?`${mLabel(r[0].m)} – ${mLabel(r[r.length-1].m)}`:'',file:`Fleet KPIs ${r.length?r[0].m+' to '+r[r.length-1].m:''}${KQ.depot?' '+KQ.depot:''}`}};
+const kTitle=()=>{const D=kpiData();return {D,range:D.label,file:`Fleet KPIs ${D.from}${D.from!==D.to?' to '+D.to:''}${KQ.depot?' '+KQ.depot:''}`}};
 async function logoData(){try{const b=await (await fetch('logo.png')).blob();return await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.readAsDataURL(b)})}catch(_){return null}}
-async function kpiPptx(btn){btn.disabled=true;try{const P=await loadLib('https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js','PptxGenJS');const {rows,range,file}=kTitle(),logo=await logoData();
+const pFmt=k=>k==='avail'?'0.0"%"':k==='cpk'?'0.00':k==='tat'?'0.0':'#,##0';
+async function kpiPptx(btn){btn.disabled=true;try{const P=await loadLib('https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js','PptxGenJS');const {D,range,file}=kTitle(),logo=await logoData();
  const p=new P();p.layout='LAYOUT_WIDE';p.title='Fleet KPIs';const F='Arial';
  let s=p.addSlide();if(logo)s.addImage({data:logo,x:0.6,y:0.5,h:0.8,w:1.66});
  s.addText('Fleet KPIs',{x:0.6,y:2.2,w:12,h:0.9,fontFace:F,fontSize:40,bold:true,color:'191919'});
- s.addText(`Romana Fleet Department · ${range}${KQ.depot?' · '+KQ.depot:' · All depots'}`,{x:0.6,y:3.1,w:12,h:0.5,fontFace:F,fontSize:18,color:'666666'});
- s.addTable([[{text:'KPI',options:{bold:true}},{text:'Latest',options:{bold:true}},{text:'Month',options:{bold:true}}],...KPIS.map(K=>{const w=rows.filter(r=>r[K.k]!=null).pop();return [`${K.no} ${K.t}`,w?K.fmt(w[K.k]):'No data yet',w?mLabel(w.m):'']})],{x:0.6,y:4.0,w:9,fontFace:F,fontSize:14,color:'191919',border:{type:'solid',pt:0.5,color:'D9D9D9'},colW:[5,2.4,1.6]});
- for(const K of KPIS){s=p.addSlide();const w=rows.filter(r=>r[K.k]!=null),lt=kpiLatest(K,rows);
+ s.addText(`Romana Fleet Department · ${range} · ${KQ.depot||'All depots'}`,{x:0.6,y:3.1,w:12,h:0.5,fontFace:F,fontSize:18,color:'666666'});
+ s.addTable([[{text:'KPI',options:{bold:true}},{text:range,options:{bold:true}},{text:'Based on',options:{bold:true}}],...KPIS.map(K=>[`${K.no} ${K.t}`,D.total[K.k]!=null?K.fmt(D.total[K.k]):'No data yet',D.total[K.k]!=null?kpiNote(K,D.total):''])],{x:0.6,y:4.0,w:12,fontFace:F,fontSize:14,color:'191919',border:{type:'solid',pt:0.5,color:'D9D9D9'},colW:[4.2,2.6,5.2]});
+ for(const K of KPIS){s=p.addSlide();const lt=kpiLatest(K,D),bars=kBars(K,D),rows=D.S[K.k],w=D.mode==='day'&&!bars?rows.filter(r=>r.v!=null):rows;
   s.addText(`${K.no} · ${K.t}`,{x:0.5,y:0.3,w:8.5,h:0.6,fontFace:F,fontSize:26,bold:true,color:'191919'});
   s.addText(lt.txt,{x:9,y:0.3,w:3.8,h:0.6,fontFace:F,fontSize:26,bold:true,color:'191919',align:'right'});
   s.addText(lt.sub,{x:0.5,y:0.9,w:12.3,h:0.4,fontFace:F,fontSize:13,color:'666666'});
-  if(w.length){const labels=w.map(r=>mLabel(r.m));
-   const data=K.stack?K.stack.map(([f,l])=>({name:l,labels,values:w.map(r=>Math.round((r[f]||0)*100)/100)})):[{name:K.t,labels,values:w.map(r=>Math.round(r[K.k]*100)/100)}];
-   s.addChart(K.stack?p.ChartType.bar:p.ChartType.line,data,{x:0.5,y:1.4,w:12.3,h:4.6,barDir:'col',barGrouping:K.stack?'stacked':undefined,chartColors:K.stack?['257DE0','F47230']:['257DE0'],lineSize:2,lineDataSymbolSize:8,
-    showLegend:!!K.stack,legendPos:'t',legendFontFace:F,catAxisLabelFontFace:F,valAxisLabelFontFace:F,catAxisLabelFontSize:11,valAxisLabelFontSize:11,catAxisLabelColor:'666666',valAxisLabelColor:'666666',valGridLine:{color:'E3E3E3',size:0.5},
-    valAxisMinVal:K.k==='avail'?Math.max(0,Math.floor((Math.min(...w.map(r=>r.avail))-5)/10)*10):0,valAxisMaxVal:K.k==='avail'?100:undefined,valAxisLabelFormatCode:K.k==='avail'?'0"%"':K.k==='cpk'?'0.00':K.k==='tat'?'0.0':'#,##0',
-    showValue:!K.stack&&w.length<=13,dataLabelFontSize:10,dataLabelColor:'191919',dataLabelPosition:'t',dataLabelFormatCode:K.k==='avail'?'0.0"%"':K.k==='cpk'?'0.00':K.k==='tat'?'0.0':'#,##0'})}
-  else s.addText('No data for these months yet.',{x:0.5,y:3,w:12.3,h:0.6,fontFace:F,fontSize:18,color:'666666',align:'center'});
-  s.addText(K.how,{x:0.5,y:6.2,w:12.3,h:0.7,fontFace:F,fontSize:12,color:'666666'})}
+  if(rows.some(r=>r.v!=null)){const labels=w.map(r=>r.lab),val=v=>v==null?0:Math.round(v*100)/100;
+   const data=K.stack?K.stack.map(([f,l])=>({name:l,labels,values:w.map(r=>val(r[f]))})):[{name:K.t,labels,values:w.map(r=>bars?val(r.v):Math.round(r.v*100)/100)}];
+   const lineVals=!bars?w.map(r=>r.v):[];
+   s.addChart(bars?p.ChartType.bar:p.ChartType.line,data,{x:0.5,y:1.4,w:12.3,h:4.6,barDir:'col',barGrouping:K.stack?'stacked':'clustered',barGapWidthPct:60,chartColors:K.stack?['257DE0','F47230']:['257DE0'],lineSize:2,lineDataSymbolSize:w.length>31?5:8,
+    showLegend:!!K.stack,legendPos:'t',legendFontFace:F,catAxisLabelFontFace:F,valAxisLabelFontFace:F,catAxisLabelFontSize:w.length>31?8:11,valAxisLabelFontSize:11,catAxisLabelColor:'666666',valAxisLabelColor:'666666',valGridLine:{color:'E3E3E3',size:0.5},
+    valAxisMinVal:K.k==='avail'?Math.max(0,Math.floor((Math.min(...lineVals)-5)/10)*10):0,valAxisMaxVal:K.k==='avail'?100:undefined,valAxisLabelFormatCode:K.k==='avail'?'0"%"':pFmt(K.k),
+    showValue:!K.stack&&w.length<=14,dataLabelFontSize:10,dataLabelColor:'191919',dataLabelPosition:bars?'outEnd':'t',dataLabelFormatCode:pFmt(K.k)})}
+  else s.addText('No data for this period yet.',{x:0.5,y:3,w:12.3,h:0.6,fontFace:F,fontSize:18,color:'666666',align:'center'});
+  s.addText(kHow(K,D),{x:0.5,y:6.2,w:12.3,h:0.8,fontFace:F,fontSize:12,color:'666666'})}
  await p.writeFile({fileName:file+'.pptx'});toast('PowerPoint downloaded.')}catch(err){toast('Could not make the PowerPoint: '+(err.message||err))}finally{btn.disabled=false}}
 function svgPng(svg,w,h){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=w*2;c.height=h*2;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',0.9))};img.onerror=()=>no(new Error('chart image failed'));
  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replace('width="100%"',`width="${w}" height="${h}"`))})}
-const pdfTxt=t=>String(t).replace(/▲/g,'up').replace(/▼/g,'down').replace(/ · /g,'  |  ').replace(/–/g,'-');
-async function kpiPdf(btn){btn.disabled=true;try{const J=await loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','jspdf');const {rows,range,file}=kTitle(),logo=await logoData();
+const pdfTxt=t=>String(t).replace(/▲/g,'up').replace(/▼/g,'down').replace(/ · /g,'  |  ').replace(/–/g,'-').replace(/…/g,'...');
+async function kpiPdf(btn){btn.disabled=true;try{const J=await loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','jspdf');const {D,range,file}=kTitle(),logo=await logoData();
  const doc=new J.jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),PW=297;
  if(logo)try{doc.addImage(logo,'PNG',15,14,33,16)}catch(_){}
  doc.setFont('helvetica','bold');doc.setFontSize(28);doc.setTextColor(25);doc.text('Fleet KPIs',15,62);
  doc.setFont('helvetica','normal');doc.setFontSize(13);doc.setTextColor(102);doc.text(pdfTxt(`Romana Fleet Department · ${range} · ${KQ.depot||'All depots'}`),15,72);
- let yy=92;doc.setFontSize(12);doc.setTextColor(25);KPIS.forEach(K=>{const w=rows.filter(r=>r[K.k]!=null).pop();doc.setFont('helvetica','normal');doc.text(`${K.no}  ${K.t}`,15,yy);doc.setFont('helvetica','bold');doc.text(w?K.fmt(w[K.k]).replace('–','-'):'No data yet',150,yy,{align:'right'});doc.setFont('helvetica','normal');doc.setTextColor(102);doc.text(w?mLabel(w.m):'',160,yy);doc.setTextColor(25);yy+=9});
- for(const K of KPIS){doc.addPage();const lt=kpiLatest(K,rows);
+ let yy=92;doc.setFontSize(12);KPIS.forEach(K=>{const t=D.total;doc.setTextColor(25);doc.setFont('helvetica','normal');doc.text(`${K.no}  ${K.t}`,15,yy);doc.setFont('helvetica','bold');doc.text(t[K.k]!=null?K.fmt(t[K.k]):'No data yet',150,yy,{align:'right'});doc.setFont('helvetica','normal');doc.setTextColor(102);doc.text(t[K.k]!=null?pdfTxt(kpiNote(K,t)):'',160,yy);yy+=9});
+ for(const K of KPIS){doc.addPage();const lt=kpiLatest(K,D);
   doc.setFont('helvetica','bold');doc.setFontSize(20);doc.setTextColor(25);doc.text(`${K.no}  ${K.t}`,15,20);doc.text(lt.txt,PW-15,20,{align:'right'});
   doc.setFont('helvetica','normal');doc.setFontSize(10.5);doc.setTextColor(102);doc.text(pdfTxt(lt.sub),15,28);
   if(K.stack){let lx=15;K.stack.forEach(([,l,c])=>{doc.setFillColor(KHEX[c]);doc.rect(lx,32,3.5,3.5,'F');doc.setTextColor(25);doc.text(l,lx+5,35.2);lx+=40})}
-  const png=await svgPng(kpiSvg(K,rows,KEXP,330),640,330);doc.addImage(png,'JPEG',15,40,200,103);
-  // values table beside the chart
-  let ty=44;doc.setFontSize(9.5);doc.setTextColor(102);doc.text('Month',222,ty);doc.text('Value',PW-15,ty,{align:'right'});ty+=5;doc.setTextColor(25);
-  for(const r of rows.slice(-14)){doc.text(mLabel(r.m),222,ty);doc.text(r[K.k]!=null?K.fmt(r[K.k]):'-',PW-15,ty,{align:'right'});ty+=5}
-  doc.setFontSize(10);doc.setTextColor(102);doc.text(doc.splitTextToSize(K.how,PW-30),15,155)}
+  const png=await svgPng(kpiSvg(K,D,KEXP,330),640,330);doc.addImage(png,'JPEG',15,40,200,103);
+  const vr=D.S[K.k].filter(r=>r.v!=null).slice(-22);let ty=44;doc.setFontSize(9);doc.setTextColor(102);doc.text(K.k==='cpk'&&D.mode==='day'?(KQ.depot?'Vehicle':'Depot'):D.mode==='day'?'Day':'Month',222,ty);doc.text('Value',PW-15,ty,{align:'right'});ty+=4.6;doc.setTextColor(25);
+  for(const r of vr){doc.text(pdfTxt(r.lab.length>16?r.lab.slice(0,15)+'…':r.lab),222,ty);doc.text(K.fmt(r.v),PW-15,ty,{align:'right'});ty+=4.6}
+  if(!vr.length){doc.text('No data',222,ty)}
+  doc.setFontSize(10);doc.setTextColor(102);doc.text(doc.splitTextToSize(pdfTxt(kHow(K,D)),PW-30),15,155)}
  doc.save(file+'.pdf');toast('PDF downloaded.')}catch(err){toast('Could not make the PDF: '+(err.message||err))}finally{btn.disabled=false}}
 function vMis(){
  const D=misData(),T=D.tot,nV=S.vehicles.filter(v=>v.status!=='Sold').length,mn=D.months.length;

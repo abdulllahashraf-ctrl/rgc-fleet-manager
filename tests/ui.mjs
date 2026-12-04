@@ -346,6 +346,9 @@ await test('fleet KPIs: four monthly charts, PowerPoint and PDF export', async (
   ok(/\d+(\.\d)?%/.test(t), 'availability % not shown');
   if (PPTX_JS) { const [d] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('[data-kpptx]')]); ok((await d.suggestedFilename()).endsWith('.pptx'), 'no PowerPoint'); }
   if (JSPDF_JS) { const [d] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('[data-kpdf]')]); ok((await d.suggestedFilename()).endsWith('.pdf'), 'no PDF'); }
+  await p.fill('#kfrom', prevMon); await p.dispatchEvent('#kfrom', 'change'); await p.waitForTimeout(200); await p.fill('#kto', prevMon); await p.dispatchEvent('#kto', 'change'); await p.waitForTimeout(300);
+  ok(await p.locator('.kgrid svg >> nth=0').locator('circle').count() >= 15, 'one month should show availability day by day');
+  ok((await p.locator('.kgrid svg >> nth=0').locator('text').allTextContents()).some(t => /^1 /.test(t)), 'day axis should start on the 1st');
   const c = await open(WEB, { email: 'north@test.local' }); await go(c, 'kpi'); ok(!(await c.textContent('main')).includes('Fleet KPIs'), 'coordinator sees KPIs'); await c.close();
   return p;
 });
