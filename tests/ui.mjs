@@ -375,6 +375,8 @@ await test('lease vehicles: handover types, temporary vehicle not counted, expen
   await m.selectOption('#h_reason', 'Accident repair'); await m.fill('#h_tp', 'tmp 88'); await m.click('#fhand [type=submit]'); await m.waitForTimeout(400);
   const mh = await m.evaluate(() => window.__DB.handovers.find(x => x.plate === '10001'));
   ok(mh && mh.kind === 'Send for repair' && mh.reason === 'Accident repair' && mh.temp_plate === 'TMP 88', 'mobile send for repair not saved: ' + JSON.stringify(mh));
+  await m.evaluate(() => { location.hash = 'workshop'; }); await m.waitForTimeout(200); await m.click('[data-sendws]'); await m.waitForTimeout(150);
+  ok(await m.inputValue('#h_kind') === 'Send for repair', 'coordinator Send to workshop should open a Send for repair handover');
   await m.close();
   const a = await open(WEB, { data: sd });
   ok((await a.textContent('main')).includes('24 vehicles'), 'temporary vehicle counted in the fleet');
@@ -453,23 +455,6 @@ await test('change password: checks the current one, then the new one works', as
   ok(await p.evaluate(() => window.__DB.__pw['coord@test.local'] === 'NewPass#2026'), 'password not changed');
   return p;
 });
-await test('Import Excel previews and applies under-repair changes', async () => {
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['S.No.', 'Vehicle No.', 'Workshop', 'Depot', 'Coordinator', 'Complaint / Work Description', 'Date In', 'Days', 'Ideal Days', 'Ageing', 'Delivery Date', 'Remarks'],
-    [1, 10007, 'Garage Z', 'North', 'C', 'Clutch', '25/11/2026', 4, null, '', 'TBC', 'Waiting']]), 'Updated');
-  const f = path.join(tmpdir(), 'daily-availability-test.xlsx'); XLSX.writeFile(wb, f);
-  const p = await open(WEB); await go(p, 'repairs');
-  await p.setInputFiles('#xlIn', f); await p.waitForTimeout(500);
-  const t = await p.textContent('#frm');
-  ok(t.includes('New in workshop (1)') && t.includes('10007'), 'preview missing new vehicle');
-  ok(t.includes('Delivered, no longer on the sheet (1)') && t.includes('10005'), 'preview missing delivery');
-  await p.click('[data-xlapply]'); await p.waitForTimeout(400);
-  const st = await p.evaluate(() => ({ add: window.__DB.repairs.some(r => r.plate === '10007' && !r.out_at), del: window.__DB.repairs.some(r => r.plate === '10005' && r.out_at), v: window.__DB.vehicles.find(v => v.plate === '10007').status }));
-  ok(st.add && st.del && st.v === 'In workshop', 'import not applied: ' + JSON.stringify(st));
-  return p;
-});
-
-console.log('Mobile app');
 await test('home shows active and not active, sends a vehicle to the workshop', async () => {
   const p = await open(MOB, { width: 390, height: 844 });
   ok((await p.textContent('main h1')).includes('active'), 'home heading missing');

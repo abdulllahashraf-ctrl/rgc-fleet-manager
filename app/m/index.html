@@ -510,7 +510,7 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.go){if(t.dataset.st)VQ.st=t.dataset.st;location.hash=t.dataset.go}
  else if(t.dataset.veh!==undefined&&t.dataset.veh){const v=S.vehicles.find(x=>x.id===t.dataset.veh);if(v)vehSheet(v)}
  else if(t.dataset.st&&t.classList.contains('chip')){VQ.st=t.dataset.st;render()}
- else if(t.dataset.sendws!==undefined)sendSheet(null);
+ else if(t.dataset.sendws!==undefined){if(MADMIN)sendSheet(null);else handSheet({date:today(),damages:[],photos:[],kind:'Send for repair'})}
  else if(t.dataset.mmode){RV.mode=t.dataset.mmode;render()}
  else if(t.dataset.msave!==undefined)await mrSave(t);
  else if(t.dataset.mcopy!==undefined)mrCopy();
@@ -532,8 +532,8 @@ document.addEventListener('click',async e=>{
   const h=S.handovers.find(x=>x.id===id);if(h){h.status='Returned';h.return_note=note}MH=null;closeSheet();render();toast(`Handover of ${pl} returned to the coordinator.`)}
  else if(t.dataset.mapprove!==undefined&&MH&&MADMIN){t.disabled=true;const id=MH.rec.id,pl=MH.rec.plate;const {error}=await sb.from('handovers').update({status:'Approved'}).eq('id',id);if(error){t.disabled=false;toast('Could not approve: '+error.message);return}
   MH=null;await refreshKm();closeSheet();toast(`Handover of ${pl} approved: driver and odometer updated.`)}
- else if(t.dataset.sendv){sendSheet(S.vehicles.find(x=>x.id===t.dataset.sendv))}
- else if(t.dataset.deliver){deliverSheet(S.repairs.find(x=>x.id===t.dataset.deliver))}
+ else if(t.dataset.sendv){const v=S.vehicles.find(x=>x.id===t.dataset.sendv);if(MADMIN)sendSheet(v);else handSheet({date:today(),damages:[],photos:[],kind:'Send for repair',plate:v.plate,depot:v.depot})}
+ else if(t.dataset.deliver){const r=S.repairs.find(x=>x.id===t.dataset.deliver);if(MADMIN)deliverSheet(r);else{const v=vBy(r.plate)||{};handSheet({date:today(),damages:[],photos:[],kind:'Return from repair',plate:r.plate,depot:v.depot})}}
  else if(t.dataset.eta){etaSheet(S.repairs.find(x=>x.id===t.dataset.eta))}
  else if(t.dataset.chpw!==undefined)openSheet(`<div class="sh"><h1>Change password</h1><button class="x" data-close aria-label="Close">×</button></div>
  <form id="fchpw"><p class="note">Use at least 8 characters, and don't reuse a password from another site.</p>
