@@ -278,15 +278,24 @@ const actR=()=>S.routes.filter(r=>r.active!==false).sort(FK.routeSort);
 const savedFor=(date,rno)=>S.route_days.filter(x=>x.date===date&&String(x.route_no)===String(rno)).sort((a,b)=>String(a.id).localeCompare(String(b.id))).map(x=>FK.up(x.plate));
 const curFor=(date,r)=>{const d=RDR[date]&&RDR[date][r.route_no],s=savedFor(date,r.route_no);return Array.from({length:r.max_vehicles||1},(_,i)=>FK.up(d?d[i]:s[i]))};
 const rChanged=(date,r)=>!!(RDR[date]&&RDR[date][r.route_no])&&curFor(date,r).filter(Boolean).sort().join()!==savedFor(date,r.route_no).filter(Boolean).sort().join();
+// why a vehicle cannot run a route on a day: under repair (workshop entry covering that day), off-road, sold or replaced,
+// or a temporary vehicle outside the days it replaced a lease vehicle
+const routeDown=(p,date)=>{p=FK.up(p);const r=S.repairs.find(x=>FK.up(x.plate)===p&&ld(x.in_at)<=date&&(!x.out_at||ld(x.out_at)>date));
+ if(r)return `is under repair (in the workshop since ${fd(ld(r.in_at))}). It can go on a route once it is back and handed over`;
+ const v=fleetAll().find(x=>FK.up(x.plate)===p);if(!v)return null;
+ if(v.status==='In workshop')return 'is under repair. It can go on a route once it is back and handed over';
+ if(['Off-road','Sold','Replaced','Returned'].includes(v.status))return `is ${String(v.status).toLowerCase()}`;
+ if(v.status==='Temporary'&&!(S.vehicle_swaps||[]).some(w=>FK.up(w.temp_plate)===p&&w.from_date<=date&&(!w.to_date||date<=w.to_date)))return 'is a temporary vehicle not in use that day';
+ return null};
 function dayEntries(date){const out=[];for(const r of actR())for(const p of curFor(date,r))if(p)out.push({route_no:r.route_no,plate:p});return out}
 const shownR=()=>actR().filter(r=>depOk(r.depot)&&(!RV.dep||r.depot===RV.dep));
 // a coordinator may only put vehicles of their own depots on a route; a vehicle under the wrong depot is moved by an admin in Masters
 const otherDep=p=>{if(MADMIN||!myDeps().length||!p)return null;const v=fleetAll().find(x=>FK.up(x.plate)===FK.up(p));return v&&v.depot&&!myDeps().includes(v.depot)?v:null};
 function mStatus(iss,date,r){const ps=curFor(date,r).filter(Boolean),m=[];let l='';
- for(const p of ps){if(iss.dup[p]){m.push(`${p} already assigned to route ${iss.dup[p].filter(x=>String(x)!==String(r.route_no)).join(', ')}`);l='hot'}else if(iss.unknown.includes(p)){m.push(`${p} not in fleet list`);l='hot'}else if(otherDep(p)){m.push(`${p} is under ${otherDep(p).depot}; ask an admin to change its depot`);l='hot'}else if(iss.down[p]){m.push(`${p} ${iss.down[p].toLowerCase()}`);l=l||'warn'}}
+ for(const p of ps){if(iss.dup[p]){m.push(`${p} already assigned to route ${iss.dup[p].filter(x=>String(x)!==String(r.route_no)).join(', ')}`);l='hot'}else if(iss.unknown.includes(p)){m.push(`${p} not in fleet list`);l='hot'}else if(otherDep(p)){m.push(`${p} is under ${otherDep(p).depot}; ask an admin to change its depot`);l='hot'}else if(iss.down[p]){m.push(`${p} ${iss.down[p]}`);l='hot'}}
  if(iss.over[r.route_no]){m.push('Too many vehicles');l='hot'}
  return ps.length?{t:m.join(' · ')||'OK',l:l||'ok'}:{t:'No vehicle',l:''}}
-function mSummary(date){const rs=shownR(),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll()),cov=rs.filter(r=>curFor(date,r).some(Boolean)).length,nd=Object.keys(iss.dup).length,dirty=rs.filter(r=>rChanged(date,r)).length;
+function mSummary(date){const rs=shownR(),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll(),p=>routeDown(p,date)),cov=rs.filter(r=>curFor(date,r).some(Boolean)).length,nd=Object.keys(iss.dup).length,dirty=rs.filter(r=>rChanged(date,r)).length;
  return `<b>${cov}/${rs.length}</b> routes covered${nd?` · <span class="hot"><b>${nd} duplicate${nd>1?'s':''}</b></span>`:''}${dirty?` · ${dirty} unsaved`:''}`}
 function vRoutes(){
  if(RV.date===null)RV.date=today();if(RV.dep===null){const md=myDeps();RV.dep=!MADMIN&&md.length===1?md[0]:''}
@@ -294,7 +303,7 @@ function vRoutes(){
  const top=`<h1>Routes</h1><div class="chips"><button class="chip" data-mmode="day" aria-pressed="${RV.mode==='day'}">Day sheet</button><button class="chip" data-mmode="month" aria-pressed="${RV.mode==='month'}">This month</button><select id="mrdep" style="width:auto;min-height:38px;border-radius:20px;padding:0 12px;flex:none" aria-label="Depot"><option value="">${MADMIN||!myDeps().length?'All depots':'All my depots'}</option>${deps.filter(depOk).map(d=>`<option ${RV.dep===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`;
  if(!S.routes.length)return top+'<div class="empty">No routes yet. An admin loads the route list in the web app (Route availability → Route list).</div>';
  if(RV.mode==='month')return top+vRouteMonth();
- const date=RV.date,rs=shownR(),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll()),ed=rs.some(r=>depOk(r.depot));
+ const date=RV.date,rs=shownR(),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll(),p=>routeDown(p,date)),ed=rs.some(r=>depOk(r.depot));
  return top+`<label class="lbl" for="mrdate">Date</label><input id="mrdate" type="date" value="${esc(date)}" max="${today()}">
  <p class="sub" id="msum" style="margin:10px 0">${mSummary(date)}</p>
  <datalist id="mrpl">${[...fleet(),...S.vehicles.filter(v=>v.status==='Temporary')].map(v=>`<option value="${esc(v.plate)}">${esc(v.depot||'')}</option>`).join('')}</datalist>
@@ -304,12 +313,12 @@ function vRoutes(){
 }
 function mrApply(){const date=RV.date,d=RDR[date]=RDR[date]||{};
  document.querySelectorAll('input.mrp').forEach(i=>{const r=S.routes.find(x=>String(x.route_no)===i.dataset.r);if(!r)return;const a=d[r.route_no]=d[r.route_no]||curFor(date,r);a[+i.dataset.i]=FK.up(i.value)});
- const iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());
+ const iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll(),p=>routeDown(p,date));
  for(const r of shownR()){const c=document.querySelector(`[data-mst="${CSS.escape(String(r.route_no))}"]`);if(!c)continue;const st=mStatus(iss,date,r);c.textContent=st.t;c.className='s '+(st.l==='hot'?'hot':'')}
  $('msum').innerHTML=mSummary(date)}
 async function mrSave(btn){mrApply();const date=RV.date,rs=shownR().filter(r=>depOk(r.depot)&&rChanged(date,r));
  if(!rs.length){toast('No changes to save.');return}
- const iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());if(iss.blocking){const p=Object.keys(iss.dup)[0];toast(p?`Duplicate: ${p} is on routes ${iss.dup[p].join(' and ')}.`:iss.unknown.length?`${iss.unknown[0]} is not in the fleet list.`:'A route has too many vehicles.');return}
+ const iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll(),p=>routeDown(p,date));if(iss.blocking){const p=Object.keys(iss.dup)[0];toast(p?`Duplicate: ${p} is on routes ${iss.dup[p].join(' and ')}.`:iss.unknown.length?`${iss.unknown[0]} is not in the fleet list.`:Object.keys(iss.down).length?`Not possible: ${Object.keys(iss.down)[0]} ${Object.values(iss.down)[0]}.`:'A route has too many vehicles.');return}
  {const bad=rs.flatMap(r=>curFor(date,r).filter(Boolean)).find(otherDep);if(bad){toast(`${bad} is under ${otherDep(bad).depot} in the vehicle list. Ask an admin to change its depot in Masters, then save.`);return}}
  const rows=[];for(const r of rs){const ps=curFor(date,r).filter(Boolean);if(ps.length)ps.forEach(p=>rows.push({route_no:r.route_no,plate:p}));else rows.push({route_no:r.route_no,plate:''})}
  btn.disabled=true;const {error}=await sb.rpc('set_route_day',{p_date:date,p_rows:rows});btn.disabled=false;
@@ -361,9 +370,10 @@ function handSheet(h){
  <form id="fhand"><datalist id="hpl">${handFleet().map(v=>`<option value="${esc(v.plate)}">${esc([v.depot,v.model].filter(Boolean).join(' · '))}</option>`).join('')}</datalist><datalist id="hrt">${actR().filter(r=>depOk(r.depot)).map(r=>`<option value="${esc(r.route_no)}">${esc(r.depot||'')}</option>`).join('')}</datalist>
  <label>Vehicle no. *<input id="h_plate" list="hpl" required inputmode="numeric" autocomplete="off" value="${esc(h.plate||'')}"></label><p class="note" id="h_dep">${esc(h.depot||'')}</p>
  <div class="split"><div><label>Date *<input id="h_date" type="date" required value="${esc(h.date||today())}"></label></div><div><label>Odometer, km<input id="h_odo" type="number" inputmode="numeric" value="${esc(h.odo??'')}"></label></div></div>
- <label>Handover type *${sel('h_kind',['User change','Send for repair','Return from repair','Permanent replacement'],h.kind||'User change')}</label><p class="note" id="h_knote"></p>
+ <label>Handover type *${sel('h_kind',['User / vehicle change','Send for repair','Return from repair','Temporary vehicle change','Permanent replacement'],h.kind||'User / vehicle change')}</label><p class="note" id="h_knote"></p>
  <div id="hk_repair"><label>Going for *${sel('h_reason',['Service','Accident repair','Vehicle passing'],h.reason)}</label><div id="hk_ws"><label>Workshop / garage<input id="h_ws" value="${esc(h.workshop||'')}"></label></div>
-  <div id="hk_temp"><label>Temporary vehicle given, plate<input id="h_tp" autocomplete="off" value="${esc(h.temp_plate||'')}"></label><div class="split"><div><label>Make<input id="h_tmk" value="${esc(h.temp_make||'')}"></label></div><div><label>Model<input id="h_tmo" value="${esc(h.temp_model||'')}"></label></div></div></div></div>
+</div>
+ <div id="hk_temp"><label>Temporary vehicle given, plate<input id="h_tp" autocomplete="off" value="${esc(h.temp_plate||'')}"></label><div class="split"><div><label>Make<input id="h_tmk" value="${esc(h.temp_make||'')}"></label></div><div><label>Model<input id="h_tmo" value="${esc(h.temp_model||'')}"></label></div></div></div>
  <div id="hk_new"><label>New vehicle, plate *<input id="h_np" autocomplete="off" value="${esc(h.new_plate||'')}"></label><div class="split"><div><label>Make<input id="h_nmk" value="${esc(h.new_make||'')}"></label></div><div><label>Model<input id="h_nmo" value="${esc(h.new_model||'')}"></label></div></div><label>New vehicle, odometer km<input id="h_nodo" type="number" inputmode="numeric" value="${esc(h.new_odo??'')}"></label></div>
  <div class="split"><div id="hk_route"><label>Route<input id="h_route" list="hrt" autocomplete="off" value="${esc(h.route_no||'')}"></label></div><div id="hk_fuel"><label>Fuel level${sel('h_fuel',['Full','3/4','1/2','1/4','Reserve'],h.fuel_level)}</label></div></div>
  <div id="hk_from"><label>Handed over by (name)<input id="h_from" value="${esc(h.from_name||'')}"></label><label>Handed over by, SAP code<input id="h_fsap" value="${esc(h.from_sap||'')}"></label></div>
@@ -384,21 +394,23 @@ function handSheet(h){
  $('mph').addEventListener('change',async e=>{if(!['mcam','mgal'].includes(e.target.id))return;const files=[...e.target.files],room=FK.MAX_PHOTOS-MH.ph.length-MH.nb.length;if(files.length>room)toast(`Up to ${FK.MAX_PHOTOS} photos; added ${room}.`);
   for(const f of files.slice(0,room)){try{const b=await FK.compress(f);MH.nb.push({blob:b,url:URL.createObjectURL(b)})}catch(_){toast('That file is not a photo.')}}$('mph').innerHTML=mhPh()});
 }
-const MHF={'User change':['hk_route','hk_fuel','hk_from','hk_to'],'Send for repair':['hk_repair','hk_fuel','hk_from'],'Return from repair':['hk_fuel','hk_to'],'Permanent replacement':['hk_new','hk_from']};
-function mhKind(){const k=$('h_kind').value||'User change',v=vBy($('h_plate').value),lease=isLease(v);
- for(const id of ['hk_repair','hk_new','hk_route','hk_fuel','hk_from','hk_to'])$(id).hidden=!MHF[k].includes(id);
- $('hk_temp').hidden=!lease;$('hk_ws').hidden=lease;
- $('h_knote').textContent=k==='Send for repair'?(lease?`Lease vehicle (${v.company}): it goes to the leasing company. Enter the temporary vehicle they give; after approval its bills are booked on it until this vehicle comes back.`:'Goes to the workshop; after approval a workshop entry is opened.'):k==='Return from repair'?'Back on the road; after approval the workshop entry is closed and any temporary vehicle goes back.':k==='Permanent replacement'?(lease?'The leasing company takes this vehicle back for good; enter the new vehicle. After approval the new one replaces it in the fleet.':'Only lease vehicles (Al Bahar, Dollar, Abdul Malik) are replaced by the leasing company.'):'The vehicle goes from one user to another.'}
+const MHF={'User / vehicle change':['hk_route','hk_fuel','hk_from','hk_to'],'Send for repair':['hk_repair','hk_temp','hk_fuel','hk_from'],'Return from repair':['hk_fuel','hk_to'],'Temporary vehicle change':['hk_temp'],'Permanent replacement':['hk_new','hk_from']};
+function mhKind(){const k=$('h_kind').value||'User / vehicle change',v=vBy($('h_plate').value),lease=isLease(v);
+ for(const id of ['hk_repair','hk_temp','hk_new','hk_route','hk_fuel','hk_from','hk_to'])$(id).hidden=!MHF[k].includes(id);
+ if(!lease)$('hk_temp').hidden=true;$('hk_ws').hidden=lease;
+ $('h_knote').textContent=k==='Send for repair'?(lease?`Lease vehicle (${v.company}): it goes to the leasing company. Enter the temporary vehicle they give; after approval its bills are booked on it until this vehicle comes back.`:'Goes to the workshop; after approval a workshop entry is opened.'):k==='Return from repair'?'Back from the workshop and handed over to the user below. After approval the workshop entry closes, any temporary vehicle goes back, and the vehicle can go on a route again.':k==='Temporary vehicle change'?(lease?'This lease vehicle is with the leasing company. Enter the temporary vehicle they gave (late, or a different one); after approval it replaces any earlier one.':'Only lease vehicles get a temporary vehicle.'):k==='Permanent replacement'?(lease?'The leasing company takes this vehicle back for good; enter the new vehicle. After approval the new one replaces it in the fleet.':'Only lease vehicles (Al Bahar, Dollar, Abdul Malik) are replaced by the leasing company.'):'The vehicle goes from one user to another, or another vehicle takes over the route.'}
 async function saveHand(btn){
  const v=vBy($('h_plate').value);if(!v){const o=fleetAll().find(x=>FK.up(x.plate)===FK.up($('h_plate').value));toast(o?`${o.plate} belongs to ${o.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`:'That vehicle is not in the fleet list.');return false}
  if(!depOk(v.depot)){toast(`${v.plate} belongs to ${v.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`);return false}
  if(!inFleet(v)){toast(`${v.plate} is ${String(v.status).toLowerCase()}, not a fleet vehicle.`);return false}
- {const k=$('h_kind').value||'User change',open=S.repairs.some(x=>FK.up(x.plate)===FK.up(v.plate)&&!x.out_at),sw=S.vehicle_swaps.find(x=>FK.up(x.original_plate)===FK.up(v.plate)&&!x.to_date);
-  if(k==='User change'&&!$('h_to').value.trim()){toast('Enter who takes the vehicle over.');return false}
+ {const k=$('h_kind').value||'User / vehicle change',open=S.repairs.some(x=>FK.up(x.plate)===FK.up(v.plate)&&!x.out_at),sw=S.vehicle_swaps.find(x=>FK.up(x.original_plate)===FK.up(v.plate)&&!x.to_date);
+  if(k==='User / vehicle change'&&!$('h_to').value.trim()){toast('Enter who takes the vehicle over.');return false}
   if(k==='Send for repair'&&!$('h_reason').value){toast('Choose what the vehicle is going for.');return false}
   if(k==='Send for repair'&&(open||sw)&&!(MH.rec&&MH.rec.id)){toast(`${v.plate} is already ${sw?'with the leasing company':'in the workshop'}.`);return false}
   if(k==='Send for repair'&&isLease(v)&&$('h_tp').value.trim()){const t=fleetAll().find(x=>FK.up(x.plate)===FK.up($('h_tp').value));if(t&&inFleet(t)){toast(`${t.plate} is already a fleet vehicle.`);return false}}
   if(k==='Return from repair'&&!open&&!sw){toast(`${v.plate} is not in the workshop or with the leasing company.`);return false}
+  if(k==='Return from repair'&&!$('h_to').value.trim()){toast('Enter who takes the vehicle over now that it is back.');return false}
+  if(k==='Temporary vehicle change'){if(!isLease(v)){toast('Only lease vehicles get a temporary vehicle.');return false}if(!open&&!sw){toast(`${v.plate} is not with the leasing company. Use Send for repair first.`);return false}if(!$('h_tp').value.trim()){toast('Enter the temporary vehicle\'s plate.');return false}const t=fleetAll().find(x=>FK.up(x.plate)===FK.up($('h_tp').value));if(t&&inFleet(t)){toast(`${t.plate} is already a fleet vehicle.`);return false}}
   if(k==='Permanent replacement'&&!isLease(v)){toast('Only lease vehicles are replaced by the leasing company.');return false}
   if(k==='Permanent replacement'&&!$('h_np').value.trim()){toast('Enter the new vehicle\'s plate.');return false}}
  {const rt=$('h_route').value.trim();if(rt&&!S.routes.some(r=>String(r.route_no)===rt)){toast(`Route ${rt} is not on the route list.`);return false}}
@@ -409,9 +421,9 @@ async function saveHand0(v,btn){
  const h=MH.rec,id=h.id||(h.id=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,8))),odo=$('h_odo').value; // keep the id so a retried Save updates the same handover
  if(MH.nb.length){try{const paths=await FK.uploadPhotos(sb,id,MH.nb.map(b=>b.blob));MH.ph.push(...paths);MH.nb=[]}catch(err){toast('Could not upload photos: '+(err.message||err));return false}}
  const body={id,date:$('h_date').value,plate:v.plate,depot:v.depot||null,odo:odo===''?null:num(odo),route_no:rt||null,fuel_level:$('h_fuel').value||null,from_name:$('h_from').value.trim()||null,from_sap:$('h_fsap').value.trim()||null,to_name:$('h_to').value.trim()||null,to_sap:$('h_tsap').value.trim()||null,condition:$('h_cond').value||null,remarks:$('h_rem').value.trim()||null,damages:MH.dm.map(d=>({x:d.x,y:d.y,type:d.type||'Other',note:(d.note||'').trim()})),photos:[...MH.ph]};
-{const k=$('h_kind').value||'User change',lease=isLease(v),val=id=>($(id).value||'').trim()||null,on=x=>MHF[k].includes(x);
+{const k=$('h_kind').value||'User / vehicle change',lease=isLease(v),val=id=>($(id).value||'').trim()||null,on=x=>MHF[k].includes(x);
   Object.assign(body,{kind:k,reason:on('hk_repair')?val('h_reason'):null,workshop:on('hk_repair')&&!lease?val('h_ws'):null,
-   temp_plate:on('hk_repair')&&lease&&val('h_tp')?FK.up(val('h_tp')):null,temp_make:on('hk_repair')&&lease?val('h_tmk'):null,temp_model:on('hk_repair')&&lease?val('h_tmo'):null,
+   temp_plate:on('hk_temp')&&lease&&val('h_tp')?FK.up(val('h_tp')):null,temp_make:on('hk_temp')&&lease?val('h_tmk'):null,temp_model:on('hk_temp')&&lease?val('h_tmo'):null,
    new_plate:on('hk_new')&&val('h_np')?FK.up(val('h_np')):null,new_make:on('hk_new')?val('h_nmk'):null,new_model:on('hk_new')?val('h_nmo'):null,new_odo:on('hk_new')&&val('h_nodo')?num(val('h_nodo')):null});
   if(!on('hk_route'))body.route_no=null;if(!on('hk_from')){body.from_name=null;body.from_sap=null}if(!on('hk_to')){body.to_name=null;body.to_sap=null}}
  body.status='Pending approval';

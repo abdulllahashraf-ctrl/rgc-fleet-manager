@@ -386,6 +386,17 @@ await test('lease vehicles: handover types, temporary vehicle not counted, expen
   ok(t.includes('New bills (1)') && t.includes('book it on T9'), 'fuel on the original while replaced not blocked: ' + t.slice(0, 400));
   return a;
 });
+await test('route day sheet refuses a vehicle under repair', async () => {
+  const sd = seed(); sd.repairs.push({ id: 'r9', plate: '10004', in_at: new Date(Date.now() - 2 * 864e5).toISOString(), out_at: null, workshop: 'G', complaint: 'Service' });
+  const p = await open(WEB, { email: 'north@test.local', data: sd }); await go(p, 'routes'); await p.waitForTimeout(200);
+  const inp = p.locator('input.rdp[data-r="R1"]').first(); await inp.fill('10004'); await inp.dispatchEvent('input'); await inp.dispatchEvent('change'); await p.waitForTimeout(200);
+  ok((await p.textContent('[data-rst="R1"]')).includes('under repair'), 'vehicle under repair not flagged');
+  const before = await p.evaluate(() => JSON.stringify(window.__DB.route_days));
+  await p.click('[data-rdsave]'); await p.waitForTimeout(300);
+  ok((await p.textContent('#tmsg')).includes('Not possible: 10004'), 'saving a vehicle under repair not refused');
+  ok(await p.evaluate(b => JSON.stringify(window.__DB.route_days) === b, before), 'route day saved with a vehicle under repair');
+  return p;
+});
 await test('masters: password gate, add / rename / hide / delete, and selects use only masters', async () => {
   const p = await open(WEB); await go(p, 'vehicles');
   ok(await p.locator('[data-add=vehicles]').count() === 0 && await p.locator('[data-imp]').count() === 0, 'operations Vehicles still has Add / Import');

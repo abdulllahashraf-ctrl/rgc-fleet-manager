@@ -69,7 +69,7 @@ const RS = globalThis.RepairSync;
   const routes = [{ route_no: '1', depot: 'A', max_vehicles: 1 }, { route_no: '2', depot: 'A', max_vehicles: 1 }, { route_no: '9', depot: 'B', max_vehicles: 2 }];
   const vehicles = [{ plate: '11' , status: 'Active' }, { plate: '22', status: 'In workshop' }, { plate: '33', status: 'Active' }];
   let i = FK.routeIssues([{ route_no: '1', plate: '11' }, { route_no: '2', plate: ' 11 ' }, { route_no: '9', plate: '22' }, { route_no: '9', plate: '33' }], routes, vehicles);
-  assert.deepEqual(i.dup, { '11': ['1', '2'] }); assert.equal(i.down['22'], 'In workshop'); assert.equal(i.blocking, 1);
+  assert.deepEqual(i.dup, { '11': ['1', '2'] }); assert.equal(i.down['22'], 'in workshop'); assert.equal(i.blocking, 2, 'a vehicle under repair blocks saving');
   i = FK.routeIssues([{ route_no: '1', plate: '11' }, { route_no: '1', plate: '33' }, { route_no: '2', plate: '44' }], routes, vehicles);
   assert.equal(i.over['1'], 2); assert.deepEqual(i.unknown, ['44']);
   const rep = FK.monthReport([{ date: '2026-12-01', route_no: '1', plate: '11' }, { date: '2026-12-02', route_no: '1', plate: '11' }, { date: '2026-12-02', route_no: '2', plate: '33' }, { date: '2026-12-03', route_no: '1', plate: '33' }, { date: '2026-11-30', route_no: '1', plate: '11' }], routes, '2026-12');

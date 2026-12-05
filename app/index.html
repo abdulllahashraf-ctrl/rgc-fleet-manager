@@ -139,7 +139,7 @@ const TYRE_CATS=new Set(['Tire Purchase','Tire Puncture','Tire Services']);
 const PAYTYPES=['Petty cash','Company card'];
 const SCH={
  routes:{one:'route',f:[['route_no','Route no.',null,1],['depot','Depot',DEPOTS],['default_plate','Regular vehicle','plate'],['max_vehicles','Vehicles on this route','num'],['sort','Order in the list','num']]},
- handovers:{one:'vehicle handover',f:[['plate','Vehicle no.','hplate',1],['date','Date','date',1],['kind','Handover type',['User change','Send for repair','Return from repair','Permanent replacement'],1],['depot','Depot (from the vehicle)','ro'],['odo','Odometer, km','num'],['reason','Going for',['Service','Accident repair','Vehicle passing']],['workshop','Workshop / garage (own vehicles)'],['temp_plate','Temporary vehicle given, plate'],['temp_make','Temporary vehicle, make'],['temp_model','Temporary vehicle, model'],['new_plate','New vehicle, plate'],['new_make','New vehicle, make'],['new_model','New vehicle, model'],['new_odo','New vehicle, odometer km','num'],['route_no','Route','route'],['fuel_level','Fuel level',['Full','3/4','1/2','1/4','Reserve']],['from_name','Handed over by (name)'],['from_sap','Handed over by, SAP code'],['to_name','Taken over by (name)'],['to_sap','Taken over by, SAP code'],['condition','Overall condition',['Good','Fair','Damaged']],['remarks','Condition remarks','area'],['damages','Damage on the vehicle','damages'],['photos','Photos','photos']]},
+ handovers:{one:'vehicle handover',f:[['plate','Vehicle no.','hplate',1],['date','Date','date',1],['kind','Handover type',['User / vehicle change','Send for repair','Return from repair','Temporary vehicle change','Permanent replacement'],1],['depot','Depot (from the vehicle)','ro'],['odo','Odometer, km','num'],['reason','Going for',['Service','Accident repair','Vehicle passing']],['workshop','Workshop / garage (own vehicles)'],['temp_plate','Temporary vehicle given, plate'],['temp_make','Temporary vehicle, make'],['temp_model','Temporary vehicle, model'],['new_plate','New vehicle, plate'],['new_make','New vehicle, make'],['new_model','New vehicle, model'],['new_odo','New vehicle, odometer km','num'],['route_no','Route','route'],['fuel_level','Fuel level',['Full','3/4','1/2','1/4','Reserve']],['from_name','Handed over by (name)'],['from_sap','Handed over by, SAP code'],['to_name','Taken over by (name)'],['to_sap','Taken over by, SAP code'],['condition','Overall condition',['Good','Fair','Damaged']],['remarks','Condition remarks','area'],['damages','Damage on the vehicle','damages'],['photos','Photos','photos']]},
  odometer:{one:'odometer reading',f:[['plate','Plate no.','plate',1],['month','Month',null,1],['start_km','Start of month, km','num'],['end_km','End of month, km','num'],['litres','Fuel litres (if no fuel bills)','num'],['fuel_cost','Fuel cost, AED (if no fuel bills)','num'],['notes','Notes']]},
  repairs:{one:'workshop entry',f:[['plate','Plate no.','plate',1],['in_at','Date and time in','datetime',1],['workshop','Workshop','ws'],['complaint','Complaint / work description','area'],['promised_date','Promised delivery date (leave blank if TBC)','date'],['ideal_days','Ideal days (company standard)','num'],['remarks','Status remarks (e.g. Parts pending, Pending approval)'],['odo','Odometer, km','num']]},
  vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator (from the depot)','ro'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold','Temporary','Returned','Replaced']],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
@@ -182,14 +182,14 @@ const nextRen=v=>{const r=Object.keys(KINDS).filter(k=>v[k]).map(k=>({k,d:days(v
 // Temporary (lease replacement), Returned and Replaced vehicles are kept on file but not counted in the fleet, like Sold.
 const OUTST=new Set(['Sold','Replaced','Temporary','Returned']),inFleet=v=>!!v&&!OUTST.has(v.status);
 const LEASE_CO=new Set(['AL BAHAR','DOLLAR','ABDUL MALIK']),isLease=v=>!!v&&LEASE_CO.has(String(v.company||'').trim().toUpperCase());
-const HKINDS=['User change','Send for repair','Return from repair','Permanent replacement'];
+const HKINDS=['User / vehicle change','Send for repair','Return from repair','Temporary vehicle change','Permanent replacement'];
 // the temporary vehicle that replaced a plate on a day (or the original a temporary vehicle replaced)
 const swapOn=(p,d)=>{p=FK.up(p);return (S.vehicle_swaps||[]).find(w=>FK.up(w.original_plate)===p&&w.from_date<d&&(!w.to_date||d<w.to_date))};
 const tempOff=(p,d)=>{p=FK.up(p);const v=(S.vehicles||[]).find(x=>FK.up(x.plate)===p);if(!v||!['Temporary','Returned'].includes(v.status))return null;
  const ws=(S.vehicle_swaps||[]).filter(w=>FK.up(w.temp_plate)===p);return ws.some(w=>w.from_date<=d&&(!w.to_date||d<=w.to_date))?null:(ws.sort((a,b)=>String(b.from_date).localeCompare(a.from_date))[0]||{})};
 const swapProblem=(p,d)=>{const w=swapOn(p,d);if(w)return `${p} was with the leasing company (temporary vehicle ${w.temp_plate}); book it on ${w.temp_plate}`;const t=tempOff(p,d);if(t)return `${p} is a temporary vehicle not in use on ${fd(d)}${t.original_plate?` (it replaced ${t.original_plate})`:''}`;return null};
 const COLS={
- handovers:[['Date',r=>fd(r.date)],['Vehicle',r=>r.plate,'b'],['Type',r=>[r.kind||'User change',r.reason,r.temp_plate&&'temp '+r.temp_plate,r.new_plate&&'new '+r.new_plate].filter(Boolean).join(' · ')],['Depot',r=>r.depot],['Handed over by',r=>[r.from_name,r.from_sap].filter(Boolean).join(' · ')],['Taken over by',r=>[r.to_name,r.to_sap].filter(Boolean).join(' · ')],['Route',r=>r.route_no],['Odometer',r=>km(r.odo),'n'],['Status',r=>r.status||'Pending approval','st'],['Condition',r=>r.condition],['Damage / photos',r=>`${(r.damages||[]).length} marked · ${(r.photos||[]).length} photos`]],
+ handovers:[['Date',r=>fd(r.date)],['Vehicle',r=>r.plate,'b'],['Type',r=>[r.kind||'User / vehicle change',r.reason,r.temp_plate&&'temp '+r.temp_plate,r.new_plate&&'new '+r.new_plate].filter(Boolean).join(' · ')],['Depot',r=>r.depot],['Handed over by',r=>[r.from_name,r.from_sap].filter(Boolean).join(' · ')],['Taken over by',r=>[r.to_name,r.to_sap].filter(Boolean).join(' · ')],['Route',r=>r.route_no],['Odometer',r=>km(r.odo),'n'],['Status',r=>r.status||'Pending approval','st'],['Condition',r=>r.condition],['Damage / photos',r=>`${(r.damages||[]).length} marked · ${(r.photos||[]).length} photos`]],
  vehicles:[['Plate',r=>[r.code,r.plate].filter(Boolean).join(' '),'b'],['Type',r=>r.type],['Make / model',r=>[r.make,r.model].filter(Boolean).join(' ')],['Year',r=>r.year||''],['Depot',r=>r.depot],['Company',r=>r.company],['Coordinator',r=>r.coordinator],['Status',r=>r.status,'st'],['Odometer',r=>km(r.odo),'n'],['Next renewal',r=>nextRen(r),'due']],
  jobs:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Vendor',r=>r.vendor],['Work',r=>[...new Set(jobLines(r).map(l=>l.cat).filter(Boolean))].join(', ')||r.description],['Est / PR / PO',r=>[r.estimate_no,r.pr,r.po].filter(Boolean).join(' / ')],['Invoice',r=>r.invoice_no],['Status',r=>jobStLabel(r),'st'],['Cost',r=>aed(r.cost),'n']],
  fuel:[['Date',r=>fd(r.date)],['Plate',r=>r.plate,'b'],['Depot',r=>depotOf(r)],['Payment',r=>r.mode],['Vendor',r=>r.vendor||''],['Station',r=>r.station],['Paid by',r=>r.paid_by||''],['Litres',r=>r.litres?num(r.litres).toLocaleString('en-AE'):'','n'],['Odometer',r=>km(r.odo),'n'],['Amount',r=>aed(r.amount),'n']],
@@ -1162,13 +1162,15 @@ $('frm').addEventListener('submit',async e=>{
   rec.plate=v.plate;rec.depot=v.depot||null;
   if(!depAllowed(rec.depot)){toast(`${v.plate} belongs to ${rec.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`);return}
   if(!inFleet(v)){toast(`${v.plate} is ${String(v.status).toLowerCase()}, not a fleet vehicle. Hand over the fleet vehicle instead.`);return}
-  {const k=rec.kind=rec.kind||'User change';for(const f of HOPT)if(!HFIELDS[k].includes(f)||(!isLease(v)&&f.startsWith('temp_')))rec[f]=null;
+  {const k=rec.kind=rec.kind||'User / vehicle change';for(const f of HOPT)if(!HFIELDS[k].includes(f)||(!isLease(v)&&f.startsWith('temp_')))rec[f]=null;
    const open=S.repairs.some(x=>FK.up(x.plate)===FK.up(v.plate)&&!x.out_at),sw=(S.vehicle_swaps||[]).find(x=>FK.up(x.original_plate)===FK.up(v.plate)&&!x.to_date);
-   if(k==='User change'&&!rec.to_name){toast('Enter who takes the vehicle over.');return}
+   if(k==='User / vehicle change'&&!rec.to_name){toast('Enter who takes the vehicle over.');return}
    if(k==='Send for repair'&&!rec.reason){toast('Choose what the vehicle is going for: service, accident repair or vehicle passing.');return}
    if(k==='Send for repair'&&(open||sw)){toast(`${v.plate} is already ${sw?'with the leasing company (temporary vehicle '+sw.temp_plate+')':'in the workshop'}.`);return}
    if(k==='Send for repair'&&rec.temp_plate){rec.temp_plate=FK.up(rec.temp_plate);const t=(S.vehicles||[]).concat(ALLV||[]).find(x=>FK.up(x.plate)===rec.temp_plate);if(t&&inFleet(t)){toast(`${rec.temp_plate} is already a fleet vehicle, so it cannot be a temporary vehicle.`);return}}
    if(k==='Return from repair'&&!open&&!sw){toast(`${v.plate} is not in the workshop or with the leasing company.`);return}
+   if(k==='Return from repair'&&!rec.to_name){toast('Enter who takes the vehicle over now that it is back.');return}
+   if(k==='Temporary vehicle change'){if(!isLease(v)){toast('Only lease vehicles get a temporary vehicle.');return}if(!open&&!sw){toast(`${v.plate} is not with the leasing company. Use Send for repair first.`);return}if(!rec.temp_plate){toast('Enter the temporary vehicle\'s plate.');return}rec.temp_plate=FK.up(rec.temp_plate);const t=(S.vehicles||[]).concat(ALLV||[]).find(x=>FK.up(x.plate)===rec.temp_plate);if(t&&inFleet(t)){toast(`${rec.temp_plate} is already a fleet vehicle.`);return}}
    if(k==='Permanent replacement'){if(!isLease(v)){toast('Only lease vehicles (Al Bahar, Dollar, Abdul Malik) are replaced by the leasing company.');return}if(!rec.new_plate){toast('Enter the new vehicle\'s plate.');return}rec.new_plate=FK.up(rec.new_plate)}}
   if(rec.route_no&&!S.routes.some(x=>String(x.route_no)===rec.route_no)){toast(`Route ${rec.route_no} is not on the route list.`);return}
   rec.damages=cur.h.dm.map(d=>({x:d.x,y:d.y,type:d.type||'Other',note:(d.note||'').trim()}));
@@ -1297,13 +1299,22 @@ const savedFor=(date,rno)=>S.route_days.filter(x=>x.date===date&&String(x.route_
 const draftFor=(date,rno)=>{const d=RDRAFT[date];return d&&d[rno]};
 const curFor=(date,r)=>{const d=draftFor(date,r.route_no),s=savedFor(date,r.route_no),n=r.max_vehicles||1;return Array.from({length:n},(_,i)=>FK.up(d?d[i]:s[i]))};
 const routeChanged=(date,r)=>{const d=draftFor(date,r.route_no);if(!d)return false;const s=savedFor(date,r.route_no);return curFor(date,r).filter(Boolean).sort().join()!==s.filter(Boolean).sort().join()};
+// why a vehicle cannot run a route on a day: under repair (workshop entry covering that day), off-road, sold or replaced,
+// or a temporary vehicle outside the days it replaced a lease vehicle
+const routeDown=(p,date)=>{p=FK.up(p);const r=S.repairs.find(x=>FK.up(x.plate)===p&&ld(x.in_at)<=date&&(!x.out_at||ld(x.out_at)>date));
+ if(r)return `is under repair (in the workshop since ${fd(ld(r.in_at))}). It can go on a route once it is back and handed over`;
+ const v=fleetAll().find(x=>FK.up(x.plate)===p);if(!v)return null;
+ if(v.status==='In workshop')return 'is under repair. It can go on a route once it is back and handed over';
+ if(['Off-road','Sold','Replaced','Returned'].includes(v.status))return `is ${String(v.status).toLowerCase()}`;
+ if(v.status==='Temporary'&&!(S.vehicle_swaps||[]).some(w=>FK.up(w.temp_plate)===p&&w.from_date<=date&&(!w.to_date||date<=w.to_date)))return 'is a temporary vehicle not in use that day';
+ return null};
 function dayEntries(date){const out=[];for(const r of activeRoutes())for(const p of curFor(date,r))if(p)out.push({route_no:r.route_no,plate:p});
  for(const x of S.route_days)if(x.date===date&&!S.routes.some(r=>r.active!==false&&String(r.route_no)===String(x.route_no)))out.push({route_no:x.route_no,plate:x.plate});return out}
 function rdStatus(iss,date,r){const ps=curFor(date,r).filter(Boolean),msg=[];let lvl='';
  for(const p of ps){if(iss.dup[p]){msg.push(`${p} is already assigned to route ${iss.dup[p].filter(x=>String(x)!==String(r.route_no)).join(', ')||r.route_no}`);lvl='hot'}
   else if(iss.unknown.includes(p)){msg.push(`${p} is not in the fleet list`);lvl='hot'}
   else if(otherDepot(p)){msg.push(`${p} is under ${otherDepot(p).depot}; ask an admin to change its depot`);lvl='hot'}
-  else if(iss.down[p]){msg.push(`${p} is ${iss.down[p].toLowerCase()}`);lvl=lvl||'warn'}}
+  else if(iss.down[p]){msg.push(`${p} ${iss.down[p]}`);lvl='hot'}}
  if(iss.over[r.route_no]){msg.push('Too many vehicles');lvl='hot'}
  if(!ps.length)return {t:'No vehicle',lvl:'mute'};
  return {t:msg.join(' · ')||'OK',lvl:lvl||'ok'};
@@ -1320,7 +1331,7 @@ function vRoutes(){
  return head+(RQ.tab==='month'?vRouteMonth():vRouteDay());
 }
 function vRouteDay(){
- const date=RQ.date,rs=activeRoutes().filter(r=>depAllowed(r.depot)&&(!RQ.dep||r.depot===RQ.dep)),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());
+ const date=RQ.date,rs=activeRoutes().filter(r=>depAllowed(r.depot)&&(!RQ.dep||r.depot===RQ.dep)),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll(),p=>routeDown(p,date));
  const editable=rs.filter(r=>depAllowed(r.depot)),covered=rs.filter(r=>curFor(date,r).some(Boolean)).length,dirty=rs.filter(r=>routeChanged(date,r)).length;
  const fleetPl=S.vehicles.filter(v=>inFleet(v));
  return `<div class="bar"><label style="display:flex;gap:8px;align-items:center">Date <input id="rdate" type="date" value="${esc(date)}" max="${today()}" style="width:auto"></label>
@@ -1340,7 +1351,7 @@ function rdSummary(rs,date,iss,dirty,covered){
 function rdApply(){ // read inputs into the draft and refresh checks without redrawing the table
  const date=RQ.date,d=RDRAFT[date]=RDRAFT[date]||{};
  document.querySelectorAll('input.rdp').forEach(i=>{const a=d[i.dataset.r]=d[i.dataset.r]||curFor(date,S.routes.find(r=>String(r.route_no)===i.dataset.r)||{route_no:i.dataset.r});a[+i.dataset.i]=FK.up(i.value)});
- const rs=activeRoutes().filter(r=>depAllowed(r.depot)&&(!RQ.dep||r.depot===RQ.dep)),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());
+ const rs=activeRoutes().filter(r=>depAllowed(r.depot)&&(!RQ.dep||r.depot===RQ.dep)),iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll(),p=>routeDown(p,date));
  for(const r of rs){const c=document.querySelector(`[data-rst="${CSS.escape(String(r.route_no))}"]`);if(!c)continue;const st=rdStatus(iss,date,r);c.className=st.lvl==='hot'?'due hot':st.lvl==='mute'?'note':'';c.innerHTML=st.lvl==='warn'?`<span class="pill">${esc(st.t)}</span>`:esc(st.t);
   document.querySelectorAll(`input.rdp[data-r="${CSS.escape(String(r.route_no))}"]`).forEach(i=>i.style.borderColor=st.lvl==='hot'&&i.value?'var(--acc)':'')}
  const s=$('rdsum');if(s)s.innerHTML=rdSummary(rs,date,iss,rs.filter(r=>routeChanged(date,r)).length,rs.filter(r=>curFor(date,r).some(Boolean)).length);
@@ -1348,8 +1359,8 @@ function rdApply(){ // read inputs into the draft and refresh checks without red
 async function rdSave(btn){
  const date=RQ.date,rs=activeRoutes().filter(r=>(!RQ.dep||r.depot===RQ.dep)&&depAllowed(r.depot)&&routeChanged(date,r));
  if(!rs.length){toast('No changes to save.');return}
- const iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll());
- if(iss.blocking){const p=Object.keys(iss.dup)[0];toast(p?`Duplicate: ${p} is on routes ${iss.dup[p].join(' and ')}. Fix it before saving.`:iss.unknown.length?`${iss.unknown[0]} is not in the fleet list.`:'A route has too many vehicles.');return}
+ const iss=FK.routeIssues(dayEntries(date),S.routes,fleetAll(),p=>routeDown(p,date));
+ if(iss.blocking){const p=Object.keys(iss.dup)[0];toast(p?`Duplicate: ${p} is on routes ${iss.dup[p].join(' and ')}. Fix it before saving.`:iss.unknown.length?`${iss.unknown[0]} is not in the fleet list.`:Object.keys(iss.down).length?`Not possible: ${Object.keys(iss.down)[0]} ${Object.values(iss.down)[0]}.`:'A route has too many vehicles.');return}
  {const bad=rs.flatMap(r=>curFor(date,r).filter(Boolean)).find(otherDepot);if(bad){toast(`${bad} is under ${otherDepot(bad).depot} in the vehicle list. Ask an admin to change its depot in Masters, then save.`);return}}
  const rows=[];for(const r of rs){const ps=curFor(date,r).filter(Boolean);if(ps.length)ps.forEach(p=>rows.push({route_no:r.route_no,plate:p}));else rows.push({route_no:r.route_no,plate:''})}
  btn.disabled=true;
@@ -1436,19 +1447,20 @@ function hPhotoThumbs(){const P=cur.h,n=P.ph.length+P.nb.length,ro=readOnly||cur
  +(ro||n>=FK.MAX_PHOTOS?'':`<label class="ph add">+ Add photos<input type="file" id="hphin" accept="image/*" multiple hidden></label>`)}
 function hDrawPhotos(){$('hph').innerHTML=hPhotoThumbs();$('hphc').innerHTML=`${cur.h.ph.length+cur.h.nb.length} / ${FK.MAX_PHOTOS}${cur.h.ph.length>1?' <button type="button" data-dlall style="min-height:30px;padding:2px 10px;margin-left:8px">Download all</button>':''}`}
 function hStatusNote(r){const st=r.status||'Pending approval';
- const done={'Send for repair':`The workshop entry was opened${r.temp_plate?` and ${esc(r.temp_plate)} was added as the temporary vehicle`:''}.`,'Return from repair':'The workshop entry was closed and any temporary vehicle went back.','Permanent replacement':`${esc(r.plate)} was marked Replaced and ${esc(r.new_plate||'')} joined the fleet.`}[r.kind]||"The vehicle's driver and odometer were updated.";
+ const done={'Send for repair':`The workshop entry was opened${r.temp_plate?` and ${esc(r.temp_plate)} was added as the temporary vehicle`:''}.`,'Return from repair':'The workshop entry was closed, any temporary vehicle went back, and the vehicle was handed over.','Temporary vehicle change':`${esc(r.temp_plate||'')} was added as the temporary vehicle.`,'Permanent replacement':`${esc(r.plate)} was marked Replaced and ${esc(r.new_plate||'')} joined the fleet.`}[r.kind]||"The vehicle's driver and odometer were updated.";
  return `<p class="note" style="padding:0 20px">${st==='Approved'?`<b>Approved</b>${r.approved_by?' by '+esc(r.approved_by):''}${r.approved_at?' on '+esc(fd(String(r.approved_at).slice(0,10))):''}. ${done}`:st==='Returned'?`<b>Returned</b> by the admin${r.return_note?': '+esc(r.return_note):''}. ${ADMIN?'Waiting for the coordinator to correct it.':'Correct the details and send it for approval again.'}`:`<b>Waiting for approval.</b> ${ADMIN?'Check the photos, damage marks and odometer, then approve it or return it with a reason. On approval it is applied to the fleet: user change, workshop entry, temporary vehicle or replacement, and the odometer goes into this month\'s reading.':'The vehicle\'s driver and odometer are updated once an admin approves it.'}`}</p>`}
 // which handover fields each type uses
-const HFIELDS={'User change':['route_no','fuel_level','from_name','from_sap','to_name','to_sap'],
+const HFIELDS={'User / vehicle change':['route_no','fuel_level','from_name','from_sap','to_name','to_sap'],
  'Send for repair':['reason','workshop','temp_plate','temp_make','temp_model','fuel_level','from_name','from_sap'],
  'Return from repair':['fuel_level','to_name','to_sap'],
+ 'Temporary vehicle change':['temp_plate','temp_make','temp_model'],
  'Permanent replacement':['new_plate','new_make','new_model','new_odo','from_name','from_sap']};
 const HOPT=['route_no','fuel_level','from_name','from_sap','to_name','to_sap','reason','workshop','temp_plate','temp_make','temp_model','new_plate','new_make','new_model','new_odo'];
-function hKindShow(){const k=($('f_kind')||{}).value||'User change',v=vByPlate(($('f_plate')||{}).value||''),lease=isLease(v);
- for(const f of HOPT){const el=$('f_'+f);if(!el)continue;let on=HFIELDS[k].includes(f);if(['temp_plate','temp_make','temp_model'].includes(f)&&!lease)on=false;if(f==='workshop'&&lease)on=false;el.closest('label').hidden=!on}
- const h=$('hkindnote');if(h)h.textContent=k==='Send for repair'?(lease?`Lease vehicle (${v.company}): it goes to the leasing company. Enter the temporary vehicle they give, if any; after approval it is added as a temporary vehicle and its bills are booked on it until this vehicle comes back.`:'The vehicle goes to the workshop; after approval a workshop entry is opened.'):k==='Return from repair'?'The vehicle is back on the road; after approval its workshop entry is closed and any temporary vehicle goes back to the leasing company.':k==='Permanent replacement'?(lease?'The leasing company takes this vehicle back for good and gives the new vehicle below. After approval the old vehicle is marked Replaced and the new one joins the fleet in its place.':'Only lease vehicles (Al Bahar, Dollar, Abdul Malik) are replaced by the leasing company.'):'The vehicle goes from one user to another.'}
+function hKindShow(){const k=($('f_kind')||{}).value||'User / vehicle change',v=vByPlate(($('f_plate')||{}).value||''),lease=isLease(v);
+ for(const f of HOPT){const el=$('f_'+f);if(!el)continue;let on=HFIELDS[k].includes(f);if(['temp_plate','temp_make','temp_model'].includes(f)&&!lease)on=false;if(f==='to_name')$('f_to_name').required=on;if(f==='workshop'&&lease)on=false;el.closest('label').hidden=!on}
+ const h=$('hkindnote');if(h)h.textContent=k==='Send for repair'?(lease?`Lease vehicle (${v.company}): it goes to the leasing company. Enter the temporary vehicle they give, if any; after approval it is added as a temporary vehicle and its bills are booked on it until this vehicle comes back.`:'The vehicle goes to the workshop; after approval a workshop entry is opened.'):k==='Return from repair'?'The vehicle is back from the workshop and handed over to the user below. After approval its workshop entry is closed, any temporary vehicle goes back to the leasing company, and the vehicle can go on a route again.':k==='Temporary vehicle change'?(lease?'This lease vehicle is with the leasing company. Enter the temporary vehicle they gave (late, or a different one): after approval it replaces any earlier temporary vehicle, which is marked Returned.':'Only lease vehicles (Al Bahar, Dollar, Abdul Malik) get a temporary vehicle.'):k==='Permanent replacement'?(lease?'The leasing company takes this vehicle back for good and gives the new vehicle below. After approval the old vehicle is marked Replaced and the new one joins the fleet in its place.':'Only lease vehicles (Al Bahar, Dollar, Abdul Malik) are replaced by the leasing company.'):'The vehicle goes from one user to another, or another vehicle takes over the route (for example while this one is in the workshop).'}
 function hWire(r){
- {const k=$('f_kind');if(k&&!k.value)k.value='User change';if(k&&!$('hkindnote'))k.closest('label').insertAdjacentHTML('afterend','<p class="note" id="hkindnote" style="grid-column:1/-1;margin:0"></p>');if(k){k.addEventListener('change',hKindShow);$('f_plate').addEventListener('change',hKindShow);hKindShow()}}
+ {const k=$('f_kind');if(k&&!k.value)k.value='User / vehicle change';if(k&&!$('hkindnote'))k.closest('label').insertAdjacentHTML('afterend','<p class="note" id="hkindnote" style="grid-column:1/-1;margin:0"></p>');if(k){k.addEventListener('change',hKindShow);$('f_plate').addEventListener('change',hKindShow);hKindShow()}}
  cur.h={dm:(Array.isArray(r.damages)?r.damages:[]).map(x=>({...x})),ph:Array.isArray(r.photos)?[...r.photos]:[],nb:[],urls:{}};
  hDrawDamage();hDrawPhotos();
  if(cur.h.ph.length)FK.signedUrls(sb,cur.h.ph).then(u=>{if(!cur||!cur.h)return;cur.h.urls=u;hDrawPhotos()});

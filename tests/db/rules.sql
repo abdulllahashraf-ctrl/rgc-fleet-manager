@@ -78,6 +78,9 @@ end $$;
 reset role;
 insert into vehicles (id, plate, type, status, depot) values ('t3', '30003', 'Truck', 'Active', 'Sharjah'), ('t4', '30004', 'Truck', 'Active', 'Abu Dhabi'), ('t5', '30005', 'Truck', 'Active', 'Abu Dhabi');
 insert into team (email, role, depots) values ('shj@test.local', 'coordinator', array['Sharjah']) on conflict (email) do update set depots = excluded.depots;
+-- earlier tests left 30001/30002 in the workshop; routes need vehicles on the road
+update repairs set out_at = coalesce(out_at, in_at) where plate in ('30001', '30002');
+update vehicles set status = 'Active' where plate in ('30001', '30002');
 set role authenticated;
 set request.jwt.claims = '{"email":"shj@test.local"}';
 do $$ begin
@@ -267,22 +270,51 @@ insert into fuel (plate, date, amount) values ('TMP 900', current_date - 5, 100)
 insert into fuel (plate, date, amount) values ('50001', current_date - 10, 100);
 do $$ begin
   begin insert into fuel (plate, date, amount) values ('50001', current_date - 5, 100); raise exception 'fuel booked on the original while away';
-  exception when raise_exception then if sqlerrm not like '%Book this on TMP 900%' then raise; end if; end;
+  exception when raise_exception then if sqlerrm not like '%Book this fuel on TMP 900%' then raise; end if; end;
 end $$;
-insert into expenses (plate, date, category, amount) values ('50001', current_date - 5, 'Vehicle Passing', 200);
+-- other expenses (month-end entries) can still go on the original while it is away
+insert into expenses (plate, date, category, amount) values ('50001', current_date - 5, 'Vehicle Passing', 200), ('50001', current_date - 5, 'Vehicle Renewal', 40);
 -- return
 set request.jwt.claims = '{"email":"shj@test.local"}';
-insert into handovers (id, date, plate, depot, kind, odo) values ('lh2', current_date - 2, '50001', 'Sharjah', 'Return from repair', 120400);
+do $$ begin
+  begin insert into handovers (id, date, plate, depot, kind, odo) values ('lh7', current_date - 2, '50001', 'Sharjah', 'Return from repair', 120400); raise exception 'return without the person taking it over accepted';
+  exception when raise_exception then if sqlerrm like '%return without%' then raise; end if; end;
+end $$;
+-- the leasing company swaps the temporary vehicle
+insert into handovers (id, date, plate, depot, kind, temp_plate) values ('lh6', current_date - 4, '50001', 'Sharjah', 'Temporary vehicle change', 'TMP 901');
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'lh6';
+do $$ begin assert (select status from vehicles where plate = 'TMP 900') = 'Returned', 'old temporary vehicle not returned on change';
+  assert (select status from vehicles where plate = 'TMP 901') = 'Temporary', 'new temporary vehicle not added';
+  assert (select count(*) from vehicle_swaps where original_plate = '50001' and to_date is null) = 1, 'more than one open swap'; end $$;
+-- a vehicle under repair cannot go on a route
+insert into routes (route_no, depot, active, max_vehicles) values ('L1R', 'Sharjah', true, 1) on conflict do nothing;
+set request.jwt.claims = '{"email":"shj@test.local"}';
+do $$ begin
+  begin perform public.set_route_day(current_date - 3, '[{"route_no":"L1R","plate":"50001"}]'); raise exception 'vehicle under repair put on a route';
+  exception when check_violation then if sqlerrm not like '%under repair%' then raise; end if; end;
+end $$;
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, odo, to_name) values ('lh2', current_date - 2, '50001', 'Sharjah', 'Return from repair', 120400, 'Driver Back');
 set request.jwt.claims = '{"email":"first@test.local"}';
 update handovers set status = 'Approved' where id = 'lh2';
 do $$ begin
-  assert (select status from vehicles where plate = 'TMP 900') = 'Returned', 'temporary vehicle not returned';
+  assert (select status from vehicles where plate = 'TMP 901') = 'Returned', 'temporary vehicle not returned';
+  assert (select driver from vehicles where plate = '50001') = 'Driver Back', 'returned vehicle not handed over';
   assert (select status from vehicles where plate = '50001') = 'Active', 'original not active after return';
   assert not exists (select 1 from repairs where plate = '50001' and out_at is null), 'workshop entry not closed';
-  assert (select to_date from vehicle_swaps where temp_plate = 'TMP 900') = current_date - 2, 'swap not closed'; end $$;
-insert into fuel (plate, date, amount) values ('50001', current_date - 1, 100), ('TMP 900', current_date - 2, 50);
+  assert (select to_date from vehicle_swaps where temp_plate = 'TMP 901') = current_date - 2, 'swap not closed'; end $$;
+-- back and handed over: it can run a route again from the return day
+set request.jwt.claims = '{"email":"shj@test.local"}';
+select public.set_route_day(current_date - 2, '[{"route_no":"L1R","plate":"50001"}]');
+set request.jwt.claims = '{"email":"first@test.local"}';
 do $$ begin
-  begin insert into fuel (plate, date, amount) values ('TMP 900', current_date - 1, 100); raise exception 'fuel booked on a returned temporary vehicle';
+  begin insert into fuel (plate, date, amount) values ('ZZ 404', current_date, 10); raise exception 'fuel on a vehicle not in the list accepted';
+  exception when raise_exception then if sqlerrm not like '%not in the vehicle list%' then raise; end if; end;
+end $$;
+insert into fuel (plate, date, amount) values ('50001', current_date - 1, 100), ('TMP 901', current_date - 2, 50);
+do $$ begin
+  begin insert into fuel (plate, date, amount) values ('TMP 901', current_date - 1, 100); raise exception 'fuel booked on a returned temporary vehicle';
   exception when raise_exception then if sqlerrm not like '%was not in use%' then raise; end if; end;
 end $$;
 -- permanent replacement keeps the count

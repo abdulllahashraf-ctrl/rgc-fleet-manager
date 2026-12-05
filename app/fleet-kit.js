@@ -9,16 +9,17 @@
 
   /* ---------- route availability ---------- */
   // entries: every {route_no, plate} for ONE date (saved rows of other routes + what is being edited).
-  function routeIssues(entries, routes, vehicles) {
+  // downFn(plate) -> reason the vehicle cannot run that day (under repair, off-road...), or null
+  function routeIssues(entries, routes, vehicles, downFn) {
     const byPlate = {}, out = { dup: {}, unknown: [], over: {}, down: {} };
     for (const e of entries) { const p = up(e.plate); if (p) (byPlate[p] = byPlate[p] || []).push(String(e.route_no)); }
     for (const [p, rs] of Object.entries(byPlate)) if (rs.length > 1) out.dup[p] = rs;
     const vm = new Map((vehicles || []).map(v => [up(v.plate), v]));
-    for (const p of Object.keys(byPlate)) { const v = vm.get(p); if (!v) out.unknown.push(p); else if (DOWN.includes(v.status)) out.down[p] = v.status; }
+    for (const p of Object.keys(byPlate)) { const v = vm.get(p); if (!v) out.unknown.push(p); else { const why = downFn ? downFn(p, v) : (DOWN.includes(v.status) ? String(v.status).toLowerCase() : null); if (why) out.down[p] = why; } }
     const cap = new Map((routes || []).map(r => [String(r.route_no), r.max_vehicles || 1])), cnt = {};
     for (const e of entries) if (up(e.plate)) cnt[e.route_no] = (cnt[e.route_no] || 0) + 1;
     for (const [r, n] of Object.entries(cnt)) if (n > (cap.get(String(r)) || 1)) out.over[r] = n;
-    out.blocking = Object.keys(out.dup).length + out.unknown.length + Object.keys(out.over).length;
+    out.blocking = Object.keys(out.dup).length + out.unknown.length + Object.keys(out.over).length + Object.keys(out.down).length;
     return out;
   }
 
