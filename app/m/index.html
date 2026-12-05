@@ -376,7 +376,7 @@ function handSheet(h){
 </div>
  <div id="hk_temp"><label>Temporary vehicle given, plate<input id="h_tp" autocomplete="off" value="${esc(h.temp_plate||'')}"></label><div class="split"><div><label>Make<input id="h_tmk" value="${esc(h.temp_make||'')}"></label></div><div><label>Model<input id="h_tmo" value="${esc(h.temp_model||'')}"></label></div></div></div>
  <div id="hk_new"><label>New vehicle, plate *<input id="h_np" autocomplete="off" value="${esc(h.new_plate||'')}"></label><div class="split"><div><label>Make<input id="h_nmk" value="${esc(h.new_make||'')}"></label></div><div><label>Model<input id="h_nmo" value="${esc(h.new_model||'')}"></label></div></div><label>New vehicle, odometer km<input id="h_nodo" type="number" inputmode="numeric" value="${esc(h.new_odo??'')}"></label></div>
- <div class="split"><div id="hk_route"><label>Route<input id="h_route" list="hrt" autocomplete="off" value="${esc(h.route_no||'')}"></label></div><div id="hk_fuel"><label>Fuel level${sel('h_fuel',['Full','3/4','1/2','1/4','Reserve'],h.fuel_level)}</label></div></div>
+ <div class="split"><div id="hk_route"><label>Route (runs it from this day once approved)<input id="h_route" list="hrt" autocomplete="off" value="${esc(h.route_no||'')}"></label></div><div id="hk_fuel"><label>Fuel level${sel('h_fuel',['Full','3/4','1/2','1/4','Reserve'],h.fuel_level)}</label></div></div>
  <div id="hk_from"><label>Handed over by (name)<input id="h_from" value="${esc(h.from_name||'')}"></label><label>Handed over by, SAP code<input id="h_fsap" value="${esc(h.from_sap||'')}"></label></div>
  <div id="hk_to"><label>Taken over by (name) *<input id="h_to" value="${esc(h.to_name||'')}"></label><label>Taken over by, SAP code<input id="h_tsap" value="${esc(h.to_sap||'')}"></label></div>
  <label>Overall condition${sel('h_cond',['Good','Fair','Damaged'],h.condition)}</label><label>Condition remarks<textarea id="h_rem">${esc(h.remarks||'')}</textarea></label>
@@ -395,7 +395,7 @@ function handSheet(h){
  $('mph').addEventListener('change',async e=>{if(!['mcam','mgal'].includes(e.target.id))return;const files=[...e.target.files],room=FK.MAX_PHOTOS-MH.ph.length-MH.nb.length;if(files.length>room)toast(`Up to ${FK.MAX_PHOTOS} photos; added ${room}.`);
   for(const f of files.slice(0,room)){try{const b=await FK.compress(f);MH.nb.push({blob:b,url:URL.createObjectURL(b)})}catch(_){toast('That file is not a photo.')}}$('mph').innerHTML=mhPh()});
 }
-const MHF={'User / vehicle change':['hk_creason','hk_route','hk_fuel','hk_from','hk_to'],'Send for repair':['hk_repair','hk_temp','hk_fuel','hk_from'],'Return from repair':['hk_fuel','hk_to'],'Temporary vehicle change':['hk_temp'],'Permanent replacement':['hk_new','hk_from']};
+const MHF={'User / vehicle change':['hk_creason','hk_route','hk_fuel','hk_from','hk_to'],'Send for repair':['hk_repair','hk_temp','hk_fuel','hk_from'],'Return from repair':['hk_route','hk_fuel','hk_to'],'Temporary vehicle change':['hk_temp'],'Permanent replacement':['hk_new','hk_from']};
 function mhKind(){const k=$('h_kind').value||'User / vehicle change',v=vBy($('h_plate').value),lease=isLease(v);
  for(const id of ['hk_creason','hk_repair','hk_temp','hk_new','hk_route','hk_fuel','hk_from','hk_to'])$(id).hidden=!MHF[k].includes(id);
  if(!lease)$('hk_temp').hidden=true;$('hk_ws').hidden=lease;

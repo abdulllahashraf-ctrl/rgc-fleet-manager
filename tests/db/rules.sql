@@ -345,6 +345,53 @@ select public.rename_master((select id from master_items where kind = 'change_re
 do $$ begin assert (select change_reason from handovers where id = 'cr3') = 'Annual vacation', 'rename did not reach the approved handover'; end $$;
 select public.rename_master((select id from master_items where kind = 'depot' and name = 'Sharjah'), 'Sharjah Depot');
 do $$ begin assert (select depot from handovers where id = 'cr3') = 'Sharjah Depot', 'depot rename refused or missed handovers'; end $$;
+-- ---------- approved handovers update the route sheet ----------
+set request.jwt.claims = '{"email":"first@test.local"}';
+insert into vehicles (id, plate, type, status, depot, company) values ('r1', '60001', 'Truck', 'Active', 'Sharjah Depot', 'RWI'), ('r2', '60002', 'Truck', 'Active', 'Sharjah Depot', 'RWI'), ('r3', '60003', 'Car', 'Active', 'Sharjah Depot', 'DOLLAR');
+insert into routes (route_no, depot, active, max_vehicles) values ('R60', 'Sharjah Depot', true, 1), ('R61', 'Sharjah Depot', true, 1);
+update team set depots = array['Sharjah Depot'] where email = 'shj@test.local';
+-- user change with a route: 60001 runs R60 from today and becomes its regular vehicle
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, change_reason, to_name, route_no) values ('rh1', current_date, '60001', 'Sharjah Depot', 'User / vehicle change', 'Annual vacation', 'D1', 'R60');
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'rh1';
+do $$ begin assert exists (select 1 from route_days where route_no = 'R60' and plate = '60001' and date = current_date), 'route day not set on approval';
+  assert (select default_plate from routes where route_no = 'R60') = '60001', 'regular vehicle not set'; end $$;
+-- 60001 goes to the workshop: off the route; 60002 takes the route with a vehicle change
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, reason, workshop) values ('rh2', current_date, '60001', 'Sharjah Depot', 'Send for repair', 'Service', 'G1');
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'rh2';
+do $$ begin assert not exists (select 1 from route_days where plate = '60001' and date >= current_date), 'vehicle under repair still on a route'; end $$;
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, change_reason, to_name, route_no) values ('rh3', current_date, '60002', 'Sharjah Depot', 'User / vehicle change', 'Vehicle under repair', 'D2', 'R60');
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'rh3';
+do $$ begin assert (select plate from route_days where route_no = 'R60' and date = current_date) = '60002', 'replacement vehicle not on the route'; end $$;
+-- back from the workshop onto R61
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, to_name, route_no) values ('rh4', current_date, '60001', 'Sharjah Depot', 'Return from repair', 'D1', 'R61');
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'rh4';
+do $$ begin assert exists (select 1 from route_days where route_no = 'R61' and plate = '60001' and date = current_date), 'returned vehicle not back on its route'; end $$;
+-- lease car with a temporary vehicle: the temporary vehicle takes its route, and gives it back on return
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, change_reason, to_name, route_no) values ('rh5', current_date - 3, '60003', 'Sharjah Depot', 'User / vehicle change', 'Annual vacation', 'D3', 'R61');
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'rh5';
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, reason, temp_plate) values ('rh6', current_date - 2, '60003', 'Sharjah Depot', 'Send for repair', 'Service', 'TT 1');
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'rh6';
+do $$ begin assert exists (select 1 from route_days where route_no = 'R61' and plate = 'TT 1' and date = current_date - 2), 'temporary vehicle did not take the route';
+  assert (select default_plate from routes where route_no = 'R61') = 'TT 1', 'temporary vehicle not the regular vehicle while away'; end $$;
+set request.jwt.claims = '{"email":"shj@test.local"}';
+insert into handovers (id, date, plate, depot, kind, to_name) values ('rh7', current_date - 1, '60003', 'Sharjah Depot', 'Return from repair', 'D3');
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'rh7';
+do $$ begin assert exists (select 1 from route_days where route_no = 'R61' and plate = '60003' and date = current_date - 1), 'original not back on its route after return';
+  assert (select default_plate from routes where route_no = 'R61') = '60003', 'regular vehicle not restored';
+  assert not exists (select 1 from route_days where plate = 'TT 1' and date >= current_date - 1), 'temporary vehicle still on the route'; end $$;
 reset role;
 
 select 'All database rule tests passed.' as result;
