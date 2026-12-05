@@ -132,18 +132,18 @@ set request.jwt.claims = '{"email":"shj@test.local"}';
 delete from route_days;
 do $$ begin assert (select count(*) from route_days) = 4, 'coordinator deleted route days'; end $$;
 -- handovers: own depot only, no delete
-insert into handovers (date, plate, depot, to_name) values (current_date, '30003', 'Sharjah', 'Driver A');
+insert into handovers (date, plate, depot, to_name, change_reason) values (current_date, '30003', 'Sharjah', 'Driver A', 'Annual leave');
 do $$ begin
-  begin insert into handovers (date, plate, depot) values (current_date, '30004', 'Abu Dhabi'); raise exception 'handover for another depot accepted';
+  begin insert into handovers (date, plate, depot, change_reason) values (current_date, '30004', 'Abu Dhabi', 'Annual leave'); raise exception 'handover for another depot accepted';
   exception when insufficient_privilege then null; end;
 end $$;
 set request.jwt.claims = '{"email":"first@test.local"}';
 do $$ begin
-  begin insert into handovers (date, plate, depot) values (current_date, '30004', 'Abu Dhabi'); raise exception 'admin created a handover';
+  begin insert into handovers (date, plate, depot, change_reason) values (current_date, '30004', 'Abu Dhabi', 'Annual leave'); raise exception 'admin created a handover';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role; set request.jwt.claims = '{}';
-insert into handovers (date, plate, depot) values (current_date, '30004', 'Abu Dhabi');
+insert into handovers (date, plate, depot, change_reason) values (current_date, '30004', 'Abu Dhabi', 'Annual leave');
 set role authenticated;
 set request.jwt.claims = '{"email":"shj@test.local"}';
 do $$ begin assert (select count(*) from handovers) = 1, 'coordinator sees another depot''s handovers'; end $$;
@@ -190,7 +190,7 @@ insert into odometer (plate, month, start_km, end_km) values ('40001', to_char(c
 set role authenticated;
 set request.jwt.claims = '{"email":"shj@test.local"}';
 -- a coordinator's handover is pending, even if they try to approve it; vehicle not touched yet
-insert into handovers (id, date, plate, depot, odo, to_name, status) values ('hk1', current_date, '40001', 'Sharjah', 100800, 'New Driver', 'Approved');
+insert into handovers (id, date, plate, depot, odo, to_name, status, change_reason) values ('hk1', current_date, '40001', 'Sharjah', 100800, 'New Driver', 'Approved', 'Annual leave');
 do $$ begin assert (select status from handovers where id = 'hk1') = 'Pending approval', 'coordinator approved own handover'; end $$;
 do $$ begin assert (select odo from vehicles where plate = '40001') = 100000, 'pending handover changed the odometer'; end $$;
 -- workshop entry by the coordinator updates the month's reading right away
@@ -217,7 +217,7 @@ do $$ begin
   exception when insufficient_privilege then null; end;
 end $$;
 -- return flow: admin returns with a reason, coordinator corrects and resends, admin cannot re-approve an approved one
-insert into handovers (id, date, plate, depot, odo, to_name) values ('hk2', current_date, '40001', 'Sharjah', 101500, 'Driver Two');
+insert into handovers (id, date, plate, depot, odo, to_name, change_reason) values ('hk2', current_date, '40001', 'Sharjah', 101500, 'Driver Two', 'Annual leave');
 set request.jwt.claims = '{"email":"first@test.local"}';
 do $$ begin
   begin update handovers set status = 'Returned' where id = 'hk2'; raise exception 'returned without a reason';
@@ -240,7 +240,7 @@ do $$ begin assert (select driver from vehicles where plate = '40001') = 'Driver
   assert (select odo from vehicles where plate = '40001') >= 101600, 'resent handover odometer not applied'; end $$;
 -- admin deletes approved/returned handovers only; a pending one stays; the vehicle keeps what the approval set
 reset role; set request.jwt.claims = '{}';
-insert into handovers (id, date, plate, depot, to_name, status) values ('hk3', current_date, '40001', 'Sharjah', 'X', 'Pending approval');
+insert into handovers (id, date, plate, depot, to_name, status, change_reason) values ('hk3', current_date, '40001', 'Sharjah', 'X', 'Pending approval', 'Annual leave');
 set role authenticated; set request.jwt.claims = '{"email":"first@test.local"}';
 delete from handovers where id in ('hk2', 'hk3');
 do $$ begin assert not exists (select 1 from handovers where id = 'hk2'), 'admin could not delete an approved handover';
@@ -330,6 +330,21 @@ do $$ begin
   assert (select status from vehicles where plate = '50001') = 'Replaced', 'old vehicle not replaced';
   assert (select replaced_by from vehicles where plate = '50001') = '50099', 'replaced_by not set';
   assert (select status || '/' || depot || '/' || company || '/' || replaces from vehicles where plate = '50099') = 'Active/Sharjah/DOLLAR/50001', 'new vehicle not set up'; end $$;
+-- ---------- User / vehicle change needs a reason from Masters; masters renames reach handovers ----------
+set request.jwt.claims = '{"email":"shj@test.local"}';
+do $$ begin
+  begin insert into handovers (id, date, plate, depot, kind, to_name) values ('cr1', current_date, '50002', 'Sharjah', 'User / vehicle change', 'X'); raise exception 'user change without a reason accepted';
+  exception when raise_exception then if sqlerrm like '%without a reason%' then raise; end if; end;
+  begin insert into handovers (id, date, plate, depot, kind, to_name, change_reason) values ('cr2', current_date, '50002', 'Sharjah', 'User / vehicle change', 'X', 'Holiday'); raise exception 'reason outside masters accepted';
+  exception when check_violation then null; end;
+end $$;
+insert into handovers (id, date, plate, depot, kind, to_name, change_reason) values ('cr3', current_date, '50002', 'Sharjah', 'User / vehicle change', 'X', 'Annual leave');
+set request.jwt.claims = '{"email":"first@test.local"}';
+update handovers set status = 'Approved' where id = 'cr3';
+select public.rename_master((select id from master_items where kind = 'change_reason' and name = 'Annual leave'), 'Annual vacation');
+do $$ begin assert (select change_reason from handovers where id = 'cr3') = 'Annual vacation', 'rename did not reach the approved handover'; end $$;
+select public.rename_master((select id from master_items where kind = 'depot' and name = 'Sharjah'), 'Sharjah Depot');
+do $$ begin assert (select depot from handovers where id = 'cr3') = 'Sharjah Depot', 'depot rename refused or missed handovers'; end $$;
 reset role;
 
 select 'All database rule tests passed.' as result;

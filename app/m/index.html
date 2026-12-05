@@ -371,7 +371,8 @@ function handSheet(h){
  <label>Vehicle no. *<input id="h_plate" list="hpl" required inputmode="numeric" autocomplete="off" value="${esc(h.plate||'')}"></label><p class="note" id="h_dep">${esc(h.depot||'')}</p>
  <div class="split"><div><label>Date *<input id="h_date" type="date" required value="${esc(h.date||today())}"></label></div><div><label>Odometer, km<input id="h_odo" type="number" inputmode="numeric" value="${esc(h.odo??'')}"></label></div></div>
  <label>Handover type *${sel('h_kind',['User / vehicle change','Send for repair','Return from repair','Temporary vehicle change','Permanent replacement'],h.kind||'User / vehicle change')}</label><p class="note" id="h_knote"></p>
- <div id="hk_repair"><label>Going for *${sel('h_reason',['Service','Accident repair','Vehicle passing'],h.reason)}</label><div id="hk_ws"><label>Workshop / garage<input id="h_ws" value="${esc(h.workshop||'')}"></label></div>
+ <div id="hk_creason"><label>Reason for the change *${sel('h_creason',mList('change_reason',['Annual leave','Emergency leave','Vehicle under repair']),h.change_reason)}</label></div>
+ <div id="hk_repair"><label>Going for *${sel('h_reason',['Service','Accident repair','Vehicle passing'],h.reason)}</label><div id="hk_ws"><label>Workshop / garage *${sel('h_ws',mList('workshop',[...new Set(S.repairs.map(x=>x.workshop).filter(Boolean))].sort()),h.workshop)}</label></div>
 </div>
  <div id="hk_temp"><label>Temporary vehicle given, plate<input id="h_tp" autocomplete="off" value="${esc(h.temp_plate||'')}"></label><div class="split"><div><label>Make<input id="h_tmk" value="${esc(h.temp_make||'')}"></label></div><div><label>Model<input id="h_tmo" value="${esc(h.temp_model||'')}"></label></div></div></div>
  <div id="hk_new"><label>New vehicle, plate *<input id="h_np" autocomplete="off" value="${esc(h.new_plate||'')}"></label><div class="split"><div><label>Make<input id="h_nmk" value="${esc(h.new_make||'')}"></label></div><div><label>Model<input id="h_nmo" value="${esc(h.new_model||'')}"></label></div></div><label>New vehicle, odometer km<input id="h_nodo" type="number" inputmode="numeric" value="${esc(h.new_odo??'')}"></label></div>
@@ -394,9 +395,9 @@ function handSheet(h){
  $('mph').addEventListener('change',async e=>{if(!['mcam','mgal'].includes(e.target.id))return;const files=[...e.target.files],room=FK.MAX_PHOTOS-MH.ph.length-MH.nb.length;if(files.length>room)toast(`Up to ${FK.MAX_PHOTOS} photos; added ${room}.`);
   for(const f of files.slice(0,room)){try{const b=await FK.compress(f);MH.nb.push({blob:b,url:URL.createObjectURL(b)})}catch(_){toast('That file is not a photo.')}}$('mph').innerHTML=mhPh()});
 }
-const MHF={'User / vehicle change':['hk_route','hk_fuel','hk_from','hk_to'],'Send for repair':['hk_repair','hk_temp','hk_fuel','hk_from'],'Return from repair':['hk_fuel','hk_to'],'Temporary vehicle change':['hk_temp'],'Permanent replacement':['hk_new','hk_from']};
+const MHF={'User / vehicle change':['hk_creason','hk_route','hk_fuel','hk_from','hk_to'],'Send for repair':['hk_repair','hk_temp','hk_fuel','hk_from'],'Return from repair':['hk_fuel','hk_to'],'Temporary vehicle change':['hk_temp'],'Permanent replacement':['hk_new','hk_from']};
 function mhKind(){const k=$('h_kind').value||'User / vehicle change',v=vBy($('h_plate').value),lease=isLease(v);
- for(const id of ['hk_repair','hk_temp','hk_new','hk_route','hk_fuel','hk_from','hk_to'])$(id).hidden=!MHF[k].includes(id);
+ for(const id of ['hk_creason','hk_repair','hk_temp','hk_new','hk_route','hk_fuel','hk_from','hk_to'])$(id).hidden=!MHF[k].includes(id);
  if(!lease)$('hk_temp').hidden=true;$('hk_ws').hidden=lease;
  $('h_knote').textContent=k==='Send for repair'?(lease?`Lease vehicle (${v.company}): it goes to the leasing company. Enter the temporary vehicle they give; after approval its bills are booked on it until this vehicle comes back.`:'Goes to the workshop; after approval a workshop entry is opened.'):k==='Return from repair'?'Back from the workshop and handed over to the user below. After approval the workshop entry closes, any temporary vehicle goes back, and the vehicle can go on a route again.':k==='Temporary vehicle change'?(lease?'This lease vehicle is with the leasing company. Enter the temporary vehicle they gave (late, or a different one); after approval it replaces any earlier one.':'Only lease vehicles get a temporary vehicle.'):k==='Permanent replacement'?(lease?'The leasing company takes this vehicle back for good; enter the new vehicle. After approval the new one replaces it in the fleet.':'Only lease vehicles (Al Bahar, Dollar, Abdul Malik) are replaced by the leasing company.'):'The vehicle goes from one user to another, or another vehicle takes over the route.'}
 async function saveHand(btn){
@@ -404,7 +405,9 @@ async function saveHand(btn){
  if(!depOk(v.depot)){toast(`${v.plate} belongs to ${v.depot||'no depot'}. You can only hand over vehicles of ${myDeps().join(', ')}.`);return false}
  if(!inFleet(v)){toast(`${v.plate} is ${String(v.status).toLowerCase()}, not a fleet vehicle.`);return false}
  {const k=$('h_kind').value||'User / vehicle change',open=S.repairs.some(x=>FK.up(x.plate)===FK.up(v.plate)&&!x.out_at),sw=S.vehicle_swaps.find(x=>FK.up(x.original_plate)===FK.up(v.plate)&&!x.to_date);
+  if(k==='User / vehicle change'&&!$('h_creason').value){toast('Choose the reason for the change.');return false}
   if(k==='User / vehicle change'&&!$('h_to').value.trim()){toast('Enter who takes the vehicle over.');return false}
+  if(k==='Send for repair'&&!isLease(v)&&!$('h_ws').value){toast('Choose the workshop the vehicle is going to.');return false}
   if(k==='Send for repair'&&!$('h_reason').value){toast('Choose what the vehicle is going for.');return false}
   if(k==='Send for repair'&&(open||sw)&&!(MH.rec&&MH.rec.id)){toast(`${v.plate} is already ${sw?'with the leasing company':'in the workshop'}.`);return false}
   if(k==='Send for repair'&&isLease(v)&&$('h_tp').value.trim()){const t=fleetAll().find(x=>FK.up(x.plate)===FK.up($('h_tp').value));if(t&&inFleet(t)){toast(`${t.plate} is already a fleet vehicle.`);return false}}
@@ -422,7 +425,7 @@ async function saveHand0(v,btn){
  if(MH.nb.length){try{const paths=await FK.uploadPhotos(sb,id,MH.nb.map(b=>b.blob));MH.ph.push(...paths);MH.nb=[]}catch(err){toast('Could not upload photos: '+(err.message||err));return false}}
  const body={id,date:$('h_date').value,plate:v.plate,depot:v.depot||null,odo:odo===''?null:num(odo),route_no:rt||null,fuel_level:$('h_fuel').value||null,from_name:$('h_from').value.trim()||null,from_sap:$('h_fsap').value.trim()||null,to_name:$('h_to').value.trim()||null,to_sap:$('h_tsap').value.trim()||null,condition:$('h_cond').value||null,remarks:$('h_rem').value.trim()||null,damages:MH.dm.map(d=>({x:d.x,y:d.y,type:d.type||'Other',note:(d.note||'').trim()})),photos:[...MH.ph]};
 {const k=$('h_kind').value||'User / vehicle change',lease=isLease(v),val=id=>($(id).value||'').trim()||null,on=x=>MHF[k].includes(x);
-  Object.assign(body,{kind:k,reason:on('hk_repair')?val('h_reason'):null,workshop:on('hk_repair')&&!lease?val('h_ws'):null,
+  Object.assign(body,{kind:k,change_reason:on('hk_creason')?val('h_creason'):null,reason:on('hk_repair')?val('h_reason'):null,workshop:on('hk_repair')&&!lease?val('h_ws'):null,
    temp_plate:on('hk_temp')&&lease&&val('h_tp')?FK.up(val('h_tp')):null,temp_make:on('hk_temp')&&lease?val('h_tmk'):null,temp_model:on('hk_temp')&&lease?val('h_tmo'):null,
    new_plate:on('hk_new')&&val('h_np')?FK.up(val('h_np')):null,new_make:on('hk_new')?val('h_nmk'):null,new_model:on('hk_new')?val('h_nmo'):null,new_odo:on('hk_new')&&val('h_nodo')?num(val('h_nodo')):null});
   if(!on('hk_route'))body.route_no=null;if(!on('hk_from')){body.from_name=null;body.from_sap=null}if(!on('hk_to')){body.to_name=null;body.to_sap=null}}
@@ -454,6 +457,8 @@ function vehSheet(v,focusRep){
  ${od?`<dt>Last reading (${esc(od.month)})</dt><dd>${odKm!=null?odKm.toLocaleString('en-AE')+(v.type==='Forklift'||v.type==='Stacker'?' hrs':' km'):esc(od.notes||'Incomplete')}${odKm&&num(od.litres)?` · ${v.type==='Forklift'||v.type==='Stacker'?(num(od.litres)/odKm).toFixed(1)+' L/hr':(odKm/num(od.litres)).toFixed(1)+' km/L'}`:''}</dd>`:''}</dl></div>
  ${hist.length?`<h2>Recent history</h2><div class="list">${hist.map(h=>`<div class="item" style="cursor:default"><span class="m"><span class="s" style="white-space:normal;color:var(--ink)">${esc(h[1])}</span></span><span class="r lbl">${esc(fds(h[0]))}</span></div>`).join('')}</div>`:''}`);
 }
+// master lists for handovers: workshops and reasons for a User / vehicle change
+const mList=(k,fb)=>{const m=S.master_items.filter(x=>x.kind===k&&x.active!==false).sort((a,b)=>(a.sort??1e9)-(b.sort??1e9)||String(a.name).localeCompare(String(b.name))).map(x=>x.name);return m.length?m:fb};
 function sendSheet(v){
  const mws=S.master_items.filter(m=>m.kind==='workshop'&&m.active!==false).sort((a,b)=>(a.sort??1e9)-(b.sort??1e9)||String(a.name).localeCompare(String(b.name))).map(m=>m.name),wss=mws.length?mws:[...new Set(S.repairs.map(x=>x.workshop).filter(Boolean))].sort();
  openSheet(`<div class="sh"><h1>Send to workshop</h1><button class="x" data-close aria-label="Close">×</button></div>

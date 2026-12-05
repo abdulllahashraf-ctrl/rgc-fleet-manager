@@ -10,9 +10,10 @@ import { readFileSync } from 'node:fs';
 const APP = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const grab = n => APP.match(new RegExp('const ' + n + '=([\\s\\S]*?);\\n'))[1];
 const PERMIT_TYPES = eval(grab('PERMIT_TYPES')), CATS = eval('(' + grab('CATS') + ')');
+const CHANGE_REASONS = eval(grab('CHANGE_REASONS'));
 function masters() {
   const m = []; let i = 0; const add = (kind, name, parent = null) => m.push({ id: 'm' + (++i), kind, name, parent, sort: i, active: true });
-  depots.forEach(d => add('depot', d)); PERMIT_TYPES.forEach(t => add('permit_type', t));
+  depots.forEach(d => add('depot', d)); PERMIT_TYPES.forEach(t => add('permit_type', t)); CHANGE_REASONS.forEach(r => add('change_reason', r));
   for (const [c, subs] of Object.entries(CATS)) { add('expense_cat', c); if (c !== 'Permit') subs.forEach(x => add('expense_cat', x, c)); }
   ['Shutter Repair', 'Passing Repair', 'Labour'].forEach(c => add('expense_cat', c)); ['Garage X', 'Royal Smart'].forEach(w => add('workshop', w));
   return m;

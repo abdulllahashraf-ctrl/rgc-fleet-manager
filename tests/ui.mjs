@@ -261,9 +261,9 @@ await test('vehicle handover: own depot only, damage marks and photos saved', as
   ok(!(await p.textContent('main')).includes('Driver S'), 'coordinator sees another depot\'s handover');
   await p.click('[data-add=handovers]');
   ok(await p.evaluate(() => [...document.querySelectorAll('#hplates option')].every(o => ['10001', '10004', '10007', '10010', '10013', '10016', '10019', '10022'].includes(o.value))), 'plate list not limited to own depot');
-  await p.fill('#f_plate', '10001'); await p.dispatchEvent('#f_plate', 'change'); await p.fill('#f_to_name', 'Driver N'); await p.fill('#f_to_sap', 'S123'); await p.fill('#f_odo', '120000');
+  await p.fill('#f_plate', '10001'); await p.dispatchEvent('#f_plate', 'change'); await p.selectOption('#f_change_reason', 'Annual leave'); await p.fill('#f_to_name', 'Driver N'); await p.fill('#f_to_sap', 'S123'); await p.fill('#f_odo', '120000');
   ok(await p.inputValue('#f_depot') === 'North', 'depot not filled from vehicle');
-  const box = await p.locator('#hdiag svg').boundingBox(); await p.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.2);
+  await p.locator('#hdiag svg').scrollIntoViewIfNeeded(); const box = await p.locator('#hdiag svg').boundingBox(); await p.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.2);
   await p.locator('#hdmg [data-dn]').first().fill('Rear shutter dent');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
   await p.setInputFiles('#hphin', { name: 'a.png', mimeType: 'image/png', buffer: png }); await p.waitForFunction(() => (document.getElementById('hphc') || {}).textContent?.startsWith('1 /'), null, { timeout: 10000 }).catch(() => {});
@@ -274,7 +274,7 @@ await test('vehicle handover: own depot only, damage marks and photos saved', as
   ok(await p.evaluate(p0 => !!window.__DB.__files[p0], h.photos[0]), 'photo not uploaded');
   ok(h.status === 'Pending approval', 'coordinator handover not pending: ' + h.status);
   ok(await p.evaluate(() => window.__DB.handovers.filter(x => x.plate === '10001').length === 1), 'duplicate handover saved');
-  await p.click('[data-add=handovers]'); await p.fill('#f_plate', '10002'); await p.fill('#f_to_name', 'X'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
+  await p.click('[data-add=handovers]'); await p.fill('#f_plate', '10002'); await p.selectOption('#f_change_reason', 'Annual leave'); await p.fill('#f_to_name', 'X'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(200);
   ok((await p.textContent('#tmsg')).includes('belongs to South'), 'other depot handover not blocked');
   await p.click('#frm [data-close] >> nth=0');
   const sd = seed(); sd.handovers = await p.evaluate(() => JSON.parse(JSON.stringify(window.__DB.handovers)));
@@ -480,7 +480,7 @@ await test('mobile: route day sheet with duplicate check, and a handover with da
   await p.locator('input.mrp[data-r="R2"]').fill('10004'); await p.click('[data-msave]'); await p.waitForTimeout(250);
   ok(await p.evaluate(() => window.__DB.route_days.length === 5), 'mobile day sheet not saved');
   await p.click('nav a[href="#handover"]'); await p.click('[data-newh]'); await p.waitForTimeout(100);
-  await p.fill('#h_plate', '10004'); await p.dispatchEvent('#h_plate', 'change'); await p.fill('#h_to', 'Driver M'); await p.fill('#h_tsap', 'S9');
+  await p.fill('#h_plate', '10004'); await p.dispatchEvent('#h_plate', 'change'); await p.selectOption('#h_creason', 'Emergency leave'); await p.fill('#h_to', 'Driver M'); await p.fill('#h_tsap', 'S9');
   ok(await p.inputValue('#h_route') === 'R2', 'route not suggested from today\'s sheet');
   await p.locator('#mdiag svg').scrollIntoViewIfNeeded(); const box = await p.locator('#mdiag svg').boundingBox(); await p.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.7);
   await p.locator('#mdmg [data-dn]').first().fill('Rear bumper');
