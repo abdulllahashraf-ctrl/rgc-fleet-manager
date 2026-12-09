@@ -96,7 +96,7 @@ dialog::backdrop{background:#0008}
 <main class="band" id="main"></main>
 <dialog id="dlg"><form id="frm" method="dialog"></form></dialog>
 <div id="toast"><span id="tmsg"></span><button type="button" id="tbtn">Undo</button></div>
-<input type="file" id="csvIn" accept=".csv,text/csv" hidden><input type="file" id="odoIn" accept=".csv,text/csv" hidden><input type="file" id="fuelIn" accept=".xlsx,.xlsm,.xls,.csv" hidden><input type="file" id="xlIn" accept=".xlsx,.xlsm,.xls" hidden><input type="file" id="rtIn" accept=".xlsx,.xlsm,.xls,.csv" hidden>
+<input type="file" id="csvIn" accept=".csv,text/csv" hidden><input type="file" id="odoIn" accept=".csv,text/csv" hidden><input type="file" id="impIn" accept=".xlsx,.xlsm,.xls,.csv" hidden><input type="file" id="fuelIn" accept=".xlsx,.xlsm,.xls,.csv" hidden><input type="file" id="xlIn" accept=".xlsx,.xlsm,.xls" hidden><input type="file" id="rtIn" accept=".xlsx,.xlsm,.xls,.csv" hidden>
 <script>
 {
 const DEPOTS=['DIP','DIP Plant','Al Mulla','Abu Dhabi','Sharjah','Ajman','Logistics','Manama','HO','Al Ain','Ruwais','Kovilakam','Fujairah'];
@@ -383,7 +383,7 @@ function vExpenses(){
  <select id="ecat" style="width:auto" aria-label="Category"><option value="">All categories</option>${Object.keys(CATS).map(x=>`<option ${EF.cat===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
  <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select>
  <input class="grow" id="q" type="search" placeholder="Search plate, vendor, bill no…" value="${esc(Q.q)}" aria-label="Search">
- ${readOnly?'':`<button type="button" class="pri" data-add="expenses">Add expense</button>`}</div>
+ ${readOnly?'':`<button type="button" data-imptpl="expenses">Download template</button><button type="button" data-impx="expenses" data-mode="Petty cash">Import petty cash Excel</button><button type="button" data-impx="expenses" data-mode="Company card">Import company card Excel</button><button type="button" class="pri" data-add="expenses">Add expense</button>`}</div>
  <div class="kpis"><div class="kpi"><small>Total</small><b>${esc(aed(tot))}</b><small>${rows.length} bills</small></div><div class="kpi"><small>Petty cash</small><b>${esc(aed(pc))}</b></div><div class="kpi"><small>Company card</small><b>${esc(aed(cc))}</b></div><div class="kpi"><small>Vehicles charged</small><b>${pv.rows.length}</b></div></div>
  ${cl.length?`<div class="card" style="margin-bottom:20px"><h2>By category</h2>${cl.map(([c,v])=>`<div class="row" style="grid-template-columns:11em minmax(0,1fr) auto"><span>${esc(c)}</span><span class="track"><i style="width:${v/mx*100}%;background:var(--ink)"></i></span><span class="n">${esc(aed(v))}</span></div>`).join('')}</div>`:''}
  <h2>Month-end booking: per vehicle by category</h2>
@@ -1022,7 +1022,7 @@ function render(){
   view==='costs'?vCosts():view==='log'?vLog():view==='ledger'?vLedger():view==='mis'?vMis():view==='kpi'?vKpi():view==='tyres'?vTyres():view==='repairs'?vRepairs():view==='mileage'?vMileage():view==='availability'?vAvailability():view==='routes'?vRoutes():view==='handovers'?vHandovers():
   view==='documents'?vList('documents','Permits and documents','Every permit, pass and document per vehicle, each with its own expiry. A vehicle can have as many as it needs; all of them feed the Renewals page and the daily reminder email.'):
   view==='expenses'?vExpenses():
-  view==='jobs'?vList('jobs','Workshop jobs','Services, repairs, tyres and accident work with PR and PO references.'):
+  view==='jobs'?vList('jobs','Workshop jobs','Services, repairs, tyres and accident work with PR and PO references. Import many jobs at once from Excel: one row per cost line (category, work, amount); rows with the same vehicle, date, workshop and PR/PO become one job.',readOnly?'':`<button type="button" data-imptpl="jobs">Download template</button><button type="button" data-impx="jobs">Import Excel</button>`):
   view==='fuel'?vFuel():
   vList('fines','Traffic fines','Fines by plate, T.C. number and driver, with recovery status.');
  const smp=0;
@@ -1209,11 +1209,34 @@ $('frm').addEventListener('submit',async e=>{
 
 /* ---------- CSV ---------- */
 const csvCell=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+// Export: one column per form field, headed by the field's label, values formatted as shown in the app.
+// Workshop jobs: one row per cost line (category, work, amount), the job's details repeated, so the file reads
+// category-wise and can be imported back. The same layout is the import template.
+const expLabel=l=>String(l).replace(/\s*\((?:add later|automatic|from the vehicle|from the depot|reference|leave blank[^)]*|if no fuel bills|company standard|runs it[^)]*|petty cash|own vehicles|e\.g\.[^)]*)\)\s*$/i,'').trim();
+const dtLocal=v=>{if(!v)return '';const d=new Date(v);if(isNaN(d))return String(v);const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dubai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(d).reduce((o,x)=>(o[x.type]=x.value,o),{});return `${p.year}-${p.month}-${p.day} ${p.hour==='24'?'00':p.hour}:${p.minute}`};
+function expValue(coll,f,r){const [k,,t]=f,v=r[k];
+ if(t==='jstatus')return JST[jobStatus(r)]||jobStatus(r);
+ if(k==='depot'&&t==='ro')return (vByPlate(r.plate)||{}).depot||r.depot||'';
+ if(k==='coordinator'&&t==='ro')return r.coordinator||'';
+ if(t==='datetime')return dtLocal(v);
+ if(t==='date')return v?String(v).slice(0,10):'';
+ if(k==='damages')return Array.isArray(v)?v.map((d,i)=>`${i+1}. ${d.note||d.n||''}`.trim()).join('; '):'';
+ if(k==='photos')return Array.isArray(v)?v.length:'';
+ if(Array.isArray(v))return v.join('; ');
+ if(v&&typeof v==='object')return JSON.stringify(v);
+ return v??''}
+const PLATE_DEPOT=new Set(['jobs','fuel','expenses','documents','tyres','tyre_events','odometer','repairs']);
+function exportTable(coll,rows){const F=SCH[coll].f.filter(f=>f[2]!=='lines');let head=F.map(f=>expLabel(f[1]));const out=[];
+ const dep=PLATE_DEPOT.has(coll)&&!F.some(f=>f[0]==='depot');if(dep)head.splice(1,0,'Depot');
+ const base=r=>{const a=F.map(f=>expValue(coll,f,r));if(dep)a.splice(1,0,(vByPlate(r.plate)||{}).depot||'');return a};
+ if(coll==='jobs'){head=[...head.slice(0,head.indexOf('PO no.')+1),'Category','Work description','Amount, AED',...head.slice(head.indexOf('PO no.')+1),'Job total, AED'];
+  const ip=F.findIndex(f=>f[0]==='po')+1+(dep?1:0);
+  for(const r of rows){const b=base(r),ls=jobLines(r),tot=ls.reduce((x,l)=>x+num(l.amount),0);for(const l of (ls.length?ls:[{}]))out.push([...b.slice(0,ip),l.cat||'',l.desc||'',l.amount??'',...b.slice(ip),tot])}}
+ else for(const r of rows)out.push(base(r));
+ return {head,rows:out}}
 async function exportCsv(coll){
- const F=SCH[coll].f,rows=sorted(coll,S[coll].filter(r=>matches(r,coll)));
- const csv=[F.map(f=>f[1]).join(','),...rows.map(r=>F.map(f=>csvCell(r[f[0]])).join(','))].join('\n');
- const name=`rgc-${coll}-${new Date().toISOString().slice(0,10)}.csv`;
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+ const rows=sorted(coll,S[coll].filter(r=>matches(r,coll))),T=exportTable(coll,rows);
+ dlCsv(`romana-${coll}-${today()}.csv`,[T.head.map(csvCell).join(','),...T.rows.map(r=>r.map(csvCell).join(','))]);
 }
 function parseCsv(t){const out=[];let row=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===','){row.push(c);c=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(c);out.push(row);row=[];c=''}else c+=ch}if(c||row.length){row.push(c);out.push(row)}return out.filter(r=>r.some(x=>x.trim()))}
 const normDate=v=>{v=v.trim();if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;const m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:v};
@@ -1230,6 +1253,77 @@ $('csvIn').onchange=async()=>{
  toast(`Imported ${n} vehicles. Existing plates were updated.`);
 };
 
+/* ---------- Excel / CSV import: workshop jobs and expenses (petty cash or company card) ---------- */
+// The file's headings decide the columns (the Export CSV / template headings, or the usual names). Nothing is saved
+// until the preview is confirmed; rows that are already in the app are skipped, so a file can be imported again.
+let IMP=null;
+const impSyn={plate:['Vehicle','Vehicle no.','Vehicle no','Plate','Plate number','Reg no.'],date:['Bill date','Date','Job date'],vendor:['Workshop','Vendor','Garage','Workshop / vendor','Vendor / shop','Shop'],
+ odo:['Odometer','KM','Odometer km','Kilometer'],estimate_no:['Estimate','Estimate no'],pr:['PR','PR number'],po:['PO','PO number'],invoice_no:['Invoice','Invoice no','Invoice number'],invoice_date:['Invoice date'],
+ description:['Notes','Description','Remarks'],payment_type:['Paid through','Payment','Payment type','Mode'],category:['Category','Expense category'],sub_category:['Sub category','Subcategory','Sub-category'],
+ amount:['Amount incl. VAT, AED','Amount, AED','Amount','Total','Total amount','Amount AED'],spread_months:['Cost covers (months)','Covers (months)','Months'],ref:['Bill / invoice no.','Bill no.','Bill no','Invoice no.','Ref'],
+ voucher_no:['Petty cash voucher no.','Voucher no.','Voucher','PV no'],paid_by:['Spent by (staff name)','Spent by','Paid by','Staff']};
+function impCols(coll){const F=SCH[coll].f.filter(f=>!['lines','jstatus','ro'].includes(f[2])),req=new Set(coll==='jobs'?['plate','date']:['plate','date','amount','category']);
+ const cols=F.map(f=>({k:f[0],names:[f[1],expLabel(f[1]),f[0],...(impSyn[f[0]]||[])],req:req.has(f[0])}));
+ if(coll==='jobs'){cols.find(c=>c.k==='description').names=['Notes','Job notes','Remarks'];
+  cols.push({k:'cat',names:['Category','Work category','Job category'],req:1},{k:'desc',names:['Work description','Work','Work done','Job description','Description'],req:0},{k:'lamount',names:['Amount, AED','Amount','Line amount','Cost','Amount AED'],req:1})}
+ return cols}
+const impDate=v=>FK.fuelDate(v),impNum=v=>{if(v===''||v==null)return null;const n=typeof v==='number'?v:parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isFinite(n)?n:null};
+const impTxt=v=>{const t=String(v??'').trim();return t||null};
+function impPlate(raw){const r=FK.fleetPlate(raw,fleetAll());return r.v?{plate:r.v.plate}:{why:`${raw||'(blank)'}: ${r.why}`}}
+function planExpenses(T,mode){const keyOf=r=>[FK.up(r.plate),r.date,Math.round(num(r.amount)*100),FK.up(r.category),FK.up(r.ref||''),FK.up(r.voucher_no||'')].join('|');
+ const seen=new Set(S.expenses.map(keyOf)),ok=[],dup=[],bad=[];
+ for(const {line,v} of T.rows){const p=impPlate(v.plate),r={line};const err=m=>bad.push({line,why:m,amount:impNum(v.amount)});
+  if(!p.plate){err(p.why);continue}r.plate=p.plate;
+  r.date=impDate(v.date);if(!r.date){err(`date "${v.date}" not understood`);continue}
+  r.amount=impNum(v.amount);if(!(r.amount>0)){err('no amount');continue}
+  r.category=FK.pick(v.category,Object.keys(CATS));if(!r.category){err(`category "${v.category||''}" is not in Masters → Expense categories`);continue}
+  const subs=CATS[r.category]||[];r.sub_category=null;if(impTxt(v.sub_category)){r.sub_category=FK.pick(v.sub_category,subs);if(!r.sub_category){err(`sub category "${v.sub_category}" is not under ${r.category}`);continue}}
+  r.payment_type=impTxt(v.payment_type)?FK.pick(v.payment_type,PAYTYPES):mode;if(!r.payment_type){err(`paid through "${v.payment_type}" should be ${PAYTYPES.join(' or ')}`);continue}
+  const sm=impTxt(v.spread_months);r.spread_months=sm?String(parseInt(sm,10)):null;if(sm&&!['1','3','6','12','24'].includes(r.spread_months)){err(`cost covers "${sm}" months should be 1, 3, 6, 12 or 24`);continue}
+  r.odo=impNum(v.odo);for(const k of ['description','vendor','ref','voucher_no','paid_by'])r[k]=impTxt(v[k]);
+  const k=keyOf(r);if(seen.has(k)){dup.push(r);continue}seen.add(k);ok.push(r)}
+ return {ok,dup,bad,total:ok.reduce((s,r)=>s+r.amount,0),unit:'expense'}}
+function planJobs(T){const ws=WORKSHOPS.length?WORKSHOPS:null,groups=new Map(),bad=[];
+ for(const {line,v} of T.rows){const p=impPlate(v.plate);const err=m=>bad.push({line,why:m,amount:impNum(v.lamount)});
+  if(!p.plate){err(p.why);continue}const date=impDate(v.date);if(!date){err(`date "${v.date}" not understood`);continue}
+  const cat=FK.pick(v.cat,JOB_CATS);if(!cat){err(`category "${v.cat||''}" is not a workshop job category`);continue}
+  const amt=impNum(v.lamount);if(amt==null||amt<0){err('no amount for the line');continue}
+  let vendor=impTxt(v.vendor);if(vendor&&ws){const m=FK.pick(vendor,ws);if(!m){err(`workshop "${vendor}" is not in Masters → Workshops`);continue}vendor=m}
+  const head={plate:p.plate,date,vendor,odo:impNum(v.odo),estimate_no:impTxt(v.estimate_no),pr:impTxt(v.pr),po:impTxt(v.po),invoice_no:impTxt(v.invoice_no),invoice_date:impDate(v.invoice_date)||null,description:impTxt(v.description)};
+  const gk=[head.plate,head.date,FK.up(head.vendor||''),FK.up(head.estimate_no||''),FK.up(head.pr||''),FK.up(head.po||''),FK.up(head.invoice_no||'')].join('|');
+  const g=groups.get(gk)||{...head,line,lines:[]};g.lines.push({cat,desc:impTxt(v.desc)||'',amount:amt});groups.set(gk,g)}
+ const keyOf=j=>[FK.up(j.plate),j.date,Math.round(jobLines(j).reduce((s,l)=>s+num(l.amount),0)*100),FK.up(j.pr||''),FK.up(j.po||''),FK.up(j.estimate_no||'')].join('|');
+ const seen=new Set(S.jobs.map(keyOf)),ok=[],dup=[];
+ for(const j of groups.values()){j.status=jobStatus(j);if(j.status==='Closed'&&!j.invoice_date)j.invoice_date=j.date;const k=keyOf(j);if(seen.has(k))dup.push(j);else{seen.add(k);ok.push(j)}}
+ return {ok,dup,bad,total:ok.reduce((s,j)=>s+jobLines(j).reduce((x,l)=>x+num(l.amount),0),0),unit:'workshop job'}}
+async function readImport(file,coll){let X;try{X=await loadXlsx()}catch(_){throw new Error('Could not load the Excel reader. Check your connection.')}
+ const wb=X.read(await file.arrayBuffer(),{type:'array',cellDates:false,raw:false});let best=null;const cols=impCols(coll);
+ for(const n of wb.SheetNames){const T=FK.readTable(X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''}),cols);T.sheet=n;if(!best||T.rows.length>best.rows.length)best=T}
+ return best}
+$('impIn').onchange=async()=>{const f=$('impIn').files[0];$('impIn').value='';if(!f||!IMP)return;
+ try{const T=await readImport(f,IMP.coll);if(!T||T.missing.length&&!T.rows.length){const names=impCols(IMP.coll).filter(c=>c.req).map(c=>c.names[0]);toast(`The file needs these columns: ${names.join(', ')}. Use Download template for the exact headings.`);return}
+  IMP={...IMP,file:f.name,T,plan:IMP.coll==='jobs'?planJobs(T):planExpenses(T,IMP.mode)};showImp()}catch(err){toast(String(err.message||err))}};
+function showImp(){const {plan:p,T,coll}=IMP,li=a=>a.length?`<ul class="list">${a.join('')}</ul>`:'<p class="sub">None.</p>';
+ const row=r=>coll==='jobs'?`<li><span><b>${esc(r.plate)}</b> · ${esc(fd(r.date))}${r.vendor?' · '+esc(r.vendor):''} · ${r.lines.map(l=>esc(l.cat)+(l.desc?': '+esc(l.desc):'')).join(', ')}${r.pr?' · PR '+esc(r.pr):''}${r.po?' · PO '+esc(r.po):''} · ${esc(JST[r.status])}</span><span class="due">${esc(aed(r.lines.reduce((s,l)=>s+num(l.amount),0)))}</span></li>`
+  :`<li><span><b>${esc(r.plate)}</b> · ${esc(fd(r.date))} · ${esc(r.payment_type)} · ${esc(r.category)}${r.sub_category?' / '+esc(r.sub_category):''}${r.description?' · '+esc(r.description):''}</span><span class="due">${esc(aed(r.amount))}</span></li>`;
+ cur={coll,rec:{},mode:'impxl'};
+ $('frm').innerHTML=`<div class="dh"><h2 style="margin:0">Import ${esc(coll==='jobs'?'workshop jobs':(IMP.mode||'')+' expenses')}: ${esc(IMP.file)}</h2><button type="button" data-close aria-label="Close">Close</button></div>
+ <div class="hist" style="padding-top:14px"><p class="sub">Sheet "${esc(T.sheet)}". Columns read: ${Object.entries(T.cols).map(([k,h])=>`"${esc(h)}"`).join(', ')}.</p>
+ <h2 style="margin-top:14px">New (${p.ok.length}) · ${esc(aed(p.total))}</h2>${li(p.ok.slice(0,300).map(row))}${p.ok.length>300?`<p class="note">and ${p.ok.length-300} more.</p>`:''}
+ <h2>Already in the app, skipped (${p.dup.length})</h2>${li(p.dup.slice(0,50).map(row))}
+ <h2>Cannot import (${p.bad.length})</h2>${li(p.bad.map(r=>`<li><span>Row ${r.line}: ${esc(r.why)}</span><span class="due hot">${r.amount!=null?esc(aed(r.amount)):''}</span></li>`))}${p.bad.length?'<p class="note">Fix these rows in the file and import it again; rows already imported are skipped.</p>':''}</div>
+ <div class="df"><span></span><span style="display:flex;gap:8px"><button type="button" data-close>Cancel</button>${p.ok.length?`<button type="button" class="pri" data-impapply>Import ${p.ok.length} ${p.unit}${p.ok.length>1?'s':''}</button>`:''}</span></div>`;
+ if(!$('dlg').open)$('dlg').showModal()}
+async function applyImp(btn){const I=IMP;if(!I||I.busy)return;I.busy=true;btn.disabled=true;
+ const rows=I.plan.ok.map(r=>{const {line,...rec}=r;rec.id=rec.id||r.id||(r.id=(crypto.randomUUID?crypto.randomUUID():newId()));return rec});
+ let n=0;const failed=[];
+ for(let i=0;i<rows.length;i+=100){const part=rows.slice(i,i+100);const {error}=await sb.from(I.coll).upsert(part);
+  if(!error){n+=part.length;continue}
+  for(const r of part){const {error:e}=await sb.from(I.coll).upsert(r);if(e)failed.push(`${r.plate} ${fd(r.date)}: ${e.message}`);else n++}}
+ IMP=null;$('dlg').close();await refreshColl(I.coll);
+ toast(failed.length?`Imported ${n}. Not imported (${failed.length}): ${failed.slice(0,3).join(' · ')}${failed.length>3?' …':''}`:`Imported ${n} ${I.plan.unit}${n>1?'s':''}.`)}
+async function refreshColl(k){let all=[],from=0;for(;;){const {data,error}=await sb.from(k).select('*').range(from,from+999);if(error||!data)break;all=all.concat(data);if(data.length<1000)break;from+=1000}S[k]=all;render()}
+function impTemplate(coll){const T=exportTable(coll,[]);const drop=new Set(['Depot','Status','Job total, AED']);dlCsv(`romana-${coll}-import-template.csv`,[T.head.filter(h=>!drop.has(h)).map(csvCell).join(',')])}
 let XLPLAN=null;
 /* ---------- fuel bills: Lootah credit statement or petty-cash sheet ---------- */
 let FUELMODE='Lootah credit',FUELPLAN=null;
@@ -1588,6 +1682,9 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.impxl!==undefined)$('xlIn').click();
  else if(t.dataset.fuelimp){FUELMODE=t.dataset.fuelimp;$('fuelIn').click()}
  else if(t.dataset.fuelapply!==undefined)applyFuelPlan(t);
+ else if(t.dataset.impx){IMP={coll:t.dataset.impx,mode:t.dataset.mode||null};$('impIn').click()}
+ else if(t.dataset.impapply!==undefined)applyImp(t);
+ else if(t.dataset.imptpl)impTemplate(t.dataset.imptpl);
  else if(t.dataset.kpptx!==undefined)kpiPptx(t);
  else if(t.dataset.kpdf!==undefined)kpiPdf(t);
  else if(t.dataset.xlapply!==undefined)await applyXlPlan(t);

@@ -310,7 +310,34 @@
     g += `<text x="${c}" y="${c + size * 0.16}" text-anchor="middle" style="font:500 ${Math.round(size * 0.065)}px Geist,system-ui,sans-serif;fill:${opts.mute || '#666666'}">vehicles</text>`;
     return g + '</svg>';
   }
-  const api = { statusDonut, FUEL_MODES, vendorOf, fuelDate, fleetPlate, parseFuelSheet, fuelKey, downloadPhoto, photoName, up, normDepot, plateFrom, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
+
+  /* ---------- reading a sheet by its headings (Excel or CSV) ---------- */
+  // cols: [{k, names: ['Plate no.', 'Vehicle', ...], req}] -> {rows: [{line, v: {k: raw}}], cols: {k: heading}, missing: [k]}
+  const hnorm = s => String(s == null ? '' : s).toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]/g, '');
+  function readTable(aoa, cols) {
+    const rows = (aoa || []).map(r => (r || []).map(c => (c == null ? '' : c)));
+    const req = cols.filter(c => c.req);
+    let hi = -1, best = 0;
+    for (let i = 0; i < Math.min(rows.length, 40); i++) {
+      const h = rows[i].map(hnorm); let n = 0;
+      for (const c of cols) if (c.names.some(x => h.includes(hnorm(x)))) n++;
+      if (n > best && req.every(c => c.names.some(x => h.includes(hnorm(x))))) { best = n; hi = i; }
+    }
+    if (hi < 0) return { rows: [], cols: {}, missing: req.map(c => c.k) };
+    const h = rows[hi].map(hnorm), map = {}, used = new Set();
+    for (const c of cols) for (const x of c.names) { const i = h.findIndex((y, j) => y === hnorm(x) && !used.has(j)); if (i >= 0) { map[c.k] = i; used.add(i); break; } }
+    const out = [];
+    for (let i = hi + 1; i < rows.length; i++) {
+      const r = rows[i], v = {};
+      for (const [k, j] of Object.entries(map)) v[k] = typeof r[j] === 'string' ? r[j].trim() : r[j];
+      if (Object.values(v).every(x => x === '' || x == null)) continue;
+      out.push({ line: i + 1, v });
+    }
+    return { rows: out, cols: Object.fromEntries(Object.entries(map).map(([k, j]) => [k, String(rows[hi][j])])), missing: [] };
+  }
+  // pick the item of a list matching a text, ignoring case, spaces and punctuation
+  const pick = (val, list) => { const n = hnorm(val); if (!n) return null; return (list || []).find(x => hnorm(x) === n) || null; };
+  const api = { readTable, pick, hnorm, statusDonut, FUEL_MODES, vendorOf, fuelDate, fleetPlate, parseFuelSheet, fuelKey, downloadPhoto, photoName, up, normDepot, plateFrom, routeSort, routeIssues, monthReport, reportSheets, parseRouteSheet, truckSvg, svgPoint, DAMAGE_TYPES, BUCKET, MAX_PHOTOS, compress, uploadPhotos, signedUrls, handoverHtml };
   g.FleetKit = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,7 +1,7 @@
 // Browser tests for the web app and the mobile app, using synthetic data and a fake database.
 // Run: node tests/ui.mjs   (CI installs Chromium with: npx playwright install --with-deps chromium)
 import { chromium } from 'playwright';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { seed, MON, prevMon, addDays } from './seed.mjs';
@@ -497,6 +497,113 @@ await test('mobile: route day sheet with duplicate check, and a handover with da
   await a.click('[data-mapprove]'); await a.waitForTimeout(300);
   ok(await a.evaluate(() => window.__DB.handovers.some(x => x.status === 'Approved')), 'mobile approve did not save');
   await a.close();
+  return p;
+});
+
+/* ---------- exports: every value lands under its own heading, in every section ---------- */
+const APPSRC = readFileSync(path.join(root, 'app/index.html'), 'utf8');
+const grabT = n => APPSRC.match(new RegExp('const ' + n + '=([\\s\\S]*?);\\n'))[1];
+const DEPOTS = ['North', 'South'], PERMIT_TYPES = eval(grabT('PERMIT_TYPES')), CATS = eval('(' + grabT('CATS') + ')'), PAYTYPES = eval(grabT('PAYTYPES'));
+const SCHT = eval('(' + APPSRC.match(/const SCH=(\{[\s\S]*?\n\});\n/)[1] + ')');
+const expLabelT = eval(grabT('expLabel'));
+const JOB_EXCL = eval(grabT('JOB_EXCL')), JOB_CATS = eval(grabT('JOB_CATS'));
+function parseCsvT(t) { t = t.replace(/^﻿/, ''); const out = []; let row = [], c = '', q = false; for (let i = 0; i < t.length; i++) { const ch = t[i]; if (q) { if (ch === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; } else if (ch === '"') q = true; else if (ch === ',') { row.push(c); c = ''; } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(c); out.push(row); row = []; c = ''; } else c += ch; } if (c || row.length) { row.push(c); out.push(row); } return out.filter(r => r.some(x => x !== '')); }
+async function grabDownload(p, sel) { const [d] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.click(sel)]); const f = await d.path(); return { name: d.suggestedFilename(), buf: readFileSync(f) }; }
+const sameCols = (rows, what) => { const n = rows[0].length; rows.forEach((r, i) => ok(r.length === n, `${what}: row ${i + 1} has ${r.length} cells, heading row has ${n}`)); };
+// a distinct dummy value for every field of a section, and what the export should show for it
+function dummy(coll) {
+  const rec = { id: 'dm-' + coll }, want = {}; let i = 0;
+  for (const [k, label, t] of SCHT[coll].f) {
+    i++; const L = expLabelT(label); let v, w;
+    if (t === 'plate' || t === 'hplate') { v = coll === 'vehicles' ? '77001' : '10001'; w = v; }
+    else if (k === 'plate') { v = '77001'; w = v; }
+    else if (t === 'date') { v = `${MON}-${String(i % 27 + 1).padStart(2, '0')}`; w = v; }
+    else if (t === 'datetime') { v = `${MON}-05T06:30:00Z`; w = `${MON}-05 10:30`; }
+    else if (t === 'num') { v = 1000 + i; w = String(v); }
+    else if (Array.isArray(t)) { v = t[Math.min(1, t.length - 1)]; w = v; }
+    else if (t === 'cat') { v = Object.keys(CATS).find(c => (CATS[c] || []).length); w = v; }
+    else if (t === 'sub') { v = CATS[rec.category][0]; w = v; }
+    else if (t === 'lines') { v = [{ cat: JOB_CATS[0], desc: 'Front pads, rear shoes', amount: 150 }, { cat: 'Labour', desc: 'Fitting "both" axles', amount: 50 }]; }
+    else if (t === 'jstatus' || t === 'ro' || k === 'damages' || k === 'photos') { continue; }
+    else { v = `V ${k}, with comma`; w = v; }
+    rec[k] = v; if (w !== undefined) want[L] = w;
+  }
+  return { rec, want };
+}
+const GENERIC = [['vehicles', 'm_vehicles'], ['documents', 'documents'], ['fines', 'fines'], ['fuel', 'fuel'], ['handovers', 'handovers'], ['jobs', 'jobs'], ['tyres', 'tyres'], ['tyre_events', 'tyres']];
+await test('exports: every section, every field under its own heading (dummy data)', async () => {
+  const sd = seed(); const D = {};
+  for (const [coll] of GENERIC) { D[coll] = dummy(coll); sd[coll] = [...(sd[coll] || []), D[coll].rec]; }
+  if (sd.handovers) { const h = sd.handovers.find(x => x.id === 'dm-handovers'); h.status = 'Pending approval'; h.damages = [{ x: 1, y: 1, note: 'dent' }]; h.photos = ['a.jpg']; }
+  const p = await open(WEB, { data: sd });
+  // generic exports
+  for (const [coll, view] of GENERIC) {
+    await go(p, view); if (view === 'm_vehicles') await unlock(p);
+    const { buf } = await grabDownload(p, `[data-exp="${coll}"]`); const rows = parseCsvT(buf.toString('utf8'));
+    sameCols(rows, coll); const head = rows[0];
+    const mine = rows.filter(r => r.includes(D[coll].rec.plate) || r.includes('77001')).filter(r => coll !== 'vehicles' || r[head.indexOf('Plate no.')] === '77001');
+    ok(mine.length >= 1, `${coll}: dummy row not exported`);
+    const r = coll === 'jobs' ? mine.find(x => x[head.indexOf('Category')] === JOB_CATS[0]) : mine.find(x => Object.entries(D[coll].want).every(([h, w]) => x[head.indexOf(h)] === w)) || mine[0];
+    for (const [h, w] of Object.entries(D[coll].want)) { ok(head.includes(h), `${coll}: heading "${h}" missing (${head.join(' | ')})`); ok(r[head.indexOf(h)] === w, `${coll}: under "${h}" expected "${w}" got "${r[head.indexOf(h)]}"`); }
+    if (coll === 'jobs') {
+      const l2 = mine.find(x => x[head.indexOf('Category')] === 'Labour');
+      ok(r[head.indexOf('Work description')] === 'Front pads, rear shoes' && r[head.indexOf('Amount, AED')] === '150' && l2 && l2[head.indexOf('Work description')] === 'Fitting "both" axles' && l2[head.indexOf('Amount, AED')] === '50', 'jobs: cost lines not one per row');
+      ok(r[head.indexOf('Job total, AED')] === '200' && r[head.indexOf('Status')] !== '' && r[head.indexOf('Depot')] === 'North', 'jobs: total, status or depot wrong');
+    }
+    if (coll === 'handovers') { const dh = head.find(x => /damage/i.test(x)), ph = head.find(x => /photo/i.test(x)); ok(r[head.indexOf(dh)] === '1. dent' && r[head.indexOf(ph)] === '1', 'handovers: damages or photos not readable'); }
+  }
+  // expenses: bill details and vehicle × category exports
+  await go(p, 'expenses');
+  const ex = sd.expenses.find(e => String(e.date || '').startsWith(MON)) || sd.expenses[0];
+  for (const sel of ['[data-expdetail]', '[data-exppivot]']) { const { buf } = await grabDownload(p, sel); const rows = parseCsvT(buf.toString('utf8')); if (rows.length > 1) sameCols(rows, 'expenses ' + sel); }
+  // monthly cost, ledger, mileage, under repair, availability exports: rows line up with headings
+  for (const [view, sel] of [['costs', '[data-expcost]'], ['ledger', '[data-lgcsv]'], ['mileage', '[data-expodo]'], ['repairs', '[data-expwsrep]'], ['availability', '[data-expgrid]'], ['availability', '[data-logcsv]'], ['ledger', '[data-lgxlsx]'], ['renewals', '[data-rnxlsx]'], ['routes', '[data-rmxlsx]'], ['mis', '[data-misxlsx]']]) {
+    await go(p, view); const btn = p.locator(sel).first(); if (!(await btn.count())) continue;
+    const { buf, name } = await grabDownload(p, sel);
+    if (/\.csv$/i.test(name)) { const rows = parseCsvT(buf.toString('utf8')); if (rows.length > 1) sameCols(rows.filter(r => r.length > 1), view); }
+    else { const wb = XLSX.read(buf); for (const n of wb.SheetNames) { const a = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 }); ok(a.length > 0, `${view} ${n}: empty sheet`); const hi = a.findIndex(r => r.filter(x => x !== undefined && x !== '').length >= 2); if (hi >= 0) { const w = a[hi].length; a.slice(hi + 1).forEach((r, i) => ok(r.length <= w, `${view} ${n}: row ${hi + i + 2} has ${r.length} cells, heading has ${w}`)); } } }
+  }
+  return p;
+});
+
+await test('imports: workshop jobs and petty cash expenses from Excel, duplicates skipped', async () => {
+  const p = await open(WEB); const d1 = `${MON}-03`;
+  // workshop jobs: two lines of one job, one line of another, one bad row
+  await go(p, 'jobs');
+  const { buf: tpl } = await grabDownload(p, '[data-imptpl="jobs"]'); const th = parseCsvT(tpl.toString('utf8'))[0];
+  ok(['Plate no.', 'Date', 'Category', 'Work description', 'Amount, AED', 'PR no.'].every(h => th.includes(h)) && !th.includes('Depot'), 'jobs template headings: ' + th.join(' | '));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([th,
+    ...[['10001', d1, JOB_CATS[0], 'Pads', 300, 'PR-1'], ['10001', d1, 'labour', 'Fitting', 100, 'PR-1'], ['10002', d1, JOB_CATS[1], 'New battery', 450, ''], ['99999', d1, 'Labour', 'x', 10, ''], ['10003', d1, 'Not a category', 'Body', 200, '']]
+      .map(([pl, dt, cat, desc, amt, pr]) => th.map(h => ({ 'Plate no.': pl, 'Date': dt, 'Category': cat, 'Work description': desc, 'Amount, AED': amt, 'PR no.': pr }[h] ?? '')))]), 'Jobs');
+  const f = path.join(tmpdir(), 'jobs-import.xlsx'); XLSX.writeFile(wb, f);
+  await p.evaluate(() => document.querySelector('[data-impx="jobs"]').click()); await p.setInputFiles('#impIn', f); await p.waitForTimeout(800);
+  let t = await p.textContent('#frm');
+  ok(t.includes('New (2)') && t.includes('99999') && t.includes('Cannot import (2)'), 'jobs preview wrong: ' + t.slice(0, 600));
+  await p.click('[data-impapply]'); await p.waitForTimeout(600);
+  const jobs = await p.evaluate(d => window.__DB.jobs.filter(j => j.date === d), d1);
+  const j1 = jobs.find(j => j.plate === '10001');
+  ok(jobs.length === 2 && j1 && j1.lines.length === 2 && j1.pr === 'PR-1' && j1.status === 'PO pending' && j1.lines.reduce((s, l) => s + l.amount, 0) === 400, 'jobs not saved right: ' + JSON.stringify(jobs));
+  await p.setInputFiles('#impIn', f).catch(() => {}); await p.evaluate(() => document.querySelector('[data-impx="jobs"]').click()); await p.setInputFiles('#impIn', f); await p.waitForTimeout(800);
+  t = await p.textContent('#frm'); ok(t.includes('New (0)') && t.includes('skipped (2)'), 'jobs re-import not skipped');
+  await p.click('#frm [data-close] >> nth=0');
+  // round trip: the exported file imports back as "already in the app"
+  const { buf: exp } = await grabDownload(p, '[data-exp="jobs"]'); const fx = path.join(tmpdir(), 'jobs-export.csv'); writeFileSync(fx, exp);
+  await p.evaluate(() => document.querySelector('[data-impx="jobs"]').click()); await p.setInputFiles('#impIn', fx); await p.waitForTimeout(800);
+  t = await p.textContent('#frm'); ok(/New \(0\)/.test(t), 'exported jobs file does not read back as already in the app: ' + t.slice(0, 300));
+  await p.click('#frm [data-close] >> nth=0');
+  // petty cash expenses
+  await go(p, 'expenses');
+  const { buf: et } = await grabDownload(p, '[data-imptpl="expenses"]'); const eh = parseCsvT(et.toString('utf8'))[0];
+  const cat = Object.keys(CATS).find(c => (CATS[c] || []).length && c !== 'Permit'), sub = CATS[cat][0];
+  const wb2 = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb2, XLSX.utils.aoa_to_sheet([eh,
+    ...[['10001', d1, cat, sub, 120, 'PV-1', 'Ravi'], ['10002', d1, cat, '', 80, 'PV-2', ''], ['10003', d1, 'No such category', '', 50, '', ''], ['10004', 'not a date', cat, '', 10, '', '']]
+      .map(([pl, dt, c, sc, amt, pv, by]) => eh.map(h => ({ 'Plate no.': pl, 'Bill date': dt, 'Category': c, 'Sub category': sc, 'Amount incl. VAT, AED': amt, 'Petty cash voucher no.': pv, 'Spent by (staff name)': by }[h] ?? '')))]), 'PC');
+  const f2 = path.join(tmpdir(), 'pc-import.xlsx'); XLSX.writeFile(wb2, f2);
+  await p.evaluate(() => document.querySelector('[data-impx="expenses"][data-mode="Petty cash"]').click()); await p.setInputFiles('#impIn', f2); await p.waitForTimeout(800);
+  t = await p.textContent('#frm'); ok(t.includes('New (2)') && t.includes('Cannot import (2)') && t.includes('No such category'), 'expenses preview wrong: ' + t.slice(0, 600));
+  await p.click('[data-impapply]'); await p.waitForTimeout(600);
+  const ex = await p.evaluate(() => window.__DB.expenses.filter(e => e.voucher_no === 'PV-1' || e.voucher_no === 'PV-2'));
+  ok(ex.length === 2 && ex.every(e => e.payment_type === 'Petty cash') && ex.find(e => e.voucher_no === 'PV-1').paid_by === 'Ravi' && ex.find(e => e.voucher_no === 'PV-1').sub_category === sub, 'expenses not saved right: ' + JSON.stringify(ex));
   return p;
 });
 
