@@ -530,6 +530,7 @@ const sameCols = (rows, what) => { const n = rows[0].length; rows.forEach((r, i)
 function dummy(coll) {
   const rec = { id: 'dm-' + coll }, want = {}; let i = 0;
   for (const [k, label, t] of SCHT[coll].f) {
+    if (k === 'sold_date' || k === 'sale_note') continue; // shown only once the database has these columns
     i++; const L = expLabelT(label); let v, w;
     if (t === 'plate' || t === 'hplate') { v = coll === 'vehicles' ? '77001' : '10001'; w = v; }
     else if (k === 'plate') { v = '77001'; w = v; }
