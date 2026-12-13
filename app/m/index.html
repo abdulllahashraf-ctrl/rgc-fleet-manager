@@ -136,7 +136,7 @@ const openRep=p=>S.repairs.find(r=>!r.out_at&&String(r.plate).toUpperCase()===St
 const wsDays=r=>dayDiff(ld(r.in_at),r.out_at?ld(r.out_at):today());
 const isDown=v=>v.status==='In workshop'||v.status==='Off-road'||!!openRep(v.plate);
 // Temporary (lease replacement), Returned and Replaced vehicles are kept on file but not counted in the fleet, like Sold.
-const OUTST=new Set(['Sold','Replaced','Temporary','Returned']),inFleet=v=>!!v&&!OUTST.has(v.status);
+const OUTST=new Set(['Sold','Replaced','Temporary','Returned','Not a vehicle']),inFleet=v=>!!v&&!OUTST.has(v.status);
 const isLease=v=>!!v&&['AL BAHAR','DOLLAR','ABDUL MALIK'].includes(String(v.company||'').trim().toUpperCase());
 const fleet=()=>S.vehicles.filter(inFleet);
 const plateTxt=v=>[v.code,v.plate].filter(Boolean).join(' ');
@@ -149,7 +149,7 @@ function renewals(){
 function etaInfo(r){const h=Array.isArray(r.eta_history)?r.eta_history:[];const end=r.out_at?ld(r.out_at):r.promised_date;
  return {orig:r.original_eta,rev:Math.max(0,h.length-1),slip:r.original_eta&&end?dayDiff(r.original_eta,end):null,late:!r.out_at&&r.promised_date&&r.promised_date<today(),hist:h.map(x=>x.eta?fds(x.eta):'TBC').join(' → ')}}
 // monthly cost per vehicle, same rules as the web app
-const CATS_TYRE=new Set(['Tire Purchase','Tire Puncture','Tire Services']),CATS_REG=new Set(['Permit','Vehicle Renewal','Vehicle Passing','Vehicle Transfer','Vehicle Cancellation']);
+const CATS_TYRE=new Set(['Tire Purchase','Tire Puncture','Tire Services']),CATS_REG=new Set(['Permit','Permits','Vehicle Renewal','Vehicle Renewal & Registration','Vehicle Passing','Vehicle Transfer','Vehicle Cancellation']);
 const inMon=(r,m)=>String(r.date||'').startsWith(m);
 function alloc(r,m){const a=num(r.amount),n=num(r.spread_months);if(!r.date||!a)return 0;if(n<=1)return inMon(r,m)?a:0;
  const mi=x=>{const[y,mm]=String(x).slice(0,7).split('-').map(Number);return y*12+mm-1},k=mi(m)-mi(r.date);return k>=0&&k<n?a/n:0;}
@@ -158,7 +158,7 @@ function costOf(plate,m){
  for(const r of S.jobs)if(is(r)&&inMon(r,m))o.work+=num(r.cost);
  for(const r of [...S.tyres,...S.tyre_events])if(is(r)&&inMon(r,m))o.tyres+=num(r.cost);
  let billed=false;for(const r of S.fuel)if(is(r)&&inMon(r,m)){o.fuel+=num(r.amount);billed=true}
- for(const r of S.expenses)if(is(r)){const a=alloc(r,m);if(!a)continue;if(r.category==='Fuel'){o.fuel+=a;billed=true}else if(CATS_TYRE.has(r.category))o.tyres+=a;else if(CATS_REG.has(r.category))o.reg+=a;else if(r.category==='Traffic Fine')o.fines+=a;else o.exp+=a}
+ for(const r of S.expenses)if(is(r)){const a=alloc(r,m);if(!a)continue;if(r.category==='Fuel'){o.fuel+=a;billed=true}else if(CATS_TYRE.has(r.category))o.tyres+=a;else if(CATS_REG.has(r.category))o.reg+=a;else if(r.category==='Traffic Fine'||r.category==='Traffic Fines')o.fines+=a;else o.exp+=a}
  if(!billed){const od=S.odometer.find(x=>is(x)&&x.month===m);if(od)o.fuel+=num(od.fuel_cost)}
  o.total=o.work+o.tyres+o.fuel+o.exp+o.reg+o.fines;return o;
 }

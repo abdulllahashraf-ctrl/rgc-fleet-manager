@@ -339,7 +339,9 @@ await test('fuel: Lootah and petty cash Excel import, duplicates skipped, mileag
   return p;
 });
 await test('fleet KPIs: four monthly charts, PowerPoint and PDF export', async () => {
-  const p = await open(WEB); await go(p, 'kpi');
+  // a workshop entry last month, so last month has availability data whatever today's date is
+  const ks = seed(); ks.repairs.push({ id: 'rk-prev', plate: '10003', in_at: `${prevMon}-05T05:00:00Z`, out_at: `${prevMon}-09T05:00:00Z`, workshop: 'G', complaint: 'Service' });
+  const p = await open(WEB, { data: ks }); await go(p, 'kpi');
   ok(await p.locator('.kgrid svg').count() === 4, 'four KPI charts expected');
   const t = await p.textContent('main');
   ok(['Fleet availability', 'Repair turnaround time', 'Fuel cost per km', 'Maintenance cost'].every(x => t.includes(x)), 'KPI titles missing');
