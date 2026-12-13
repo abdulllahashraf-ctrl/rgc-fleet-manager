@@ -84,6 +84,16 @@ await test('vehicles filter by company', async () => {
   ok((await p.textContent('main')).includes('2 records'), 'count not shown');
   return p;
 });
+await test('sold vehicles are hidden unless the Sold status is picked', async () => {
+  const p = await open(WEB, { data: (() => { const d = seed(); d.vehicles[0].status = 'Sold'; d.vehicles[0].reg_exp = '2020-01-01'; return d; })() });
+  const pl = await p.evaluate(() => window.__DB.vehicles[0].plate);
+  await go(p, 'vehicles'); await p.waitForTimeout(150);
+  ok(!(await p.textContent('main tbody')).includes(pl), 'sold vehicle shown by default');
+  await p.selectOption('#fst', 'Sold'); await p.waitForTimeout(150);
+  ok(await p.locator('main tbody tr').count() === 1, 'Sold filter did not show the sold vehicle');
+  ok(!(await p.textContent('main tbody')).includes('overdue'), 'sold vehicle still shows a renewal');
+  return p;
+});
 await test('In workshop asks for details, delivery closes it', async () => {
   const p = await open(WEB); await go(p, 'm_vehicles'); await unlock(p); await p.fill('#q', '10010'); await p.waitForTimeout(200);
   await p.click('tr[data-open]'); await p.selectOption('#f_status', 'In workshop'); await p.click('#frm button[type=submit]'); await p.waitForTimeout(150);

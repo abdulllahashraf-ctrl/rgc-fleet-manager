@@ -180,7 +180,7 @@ const isReg=r=>r.k==='reg_exp'||(r.doc&&/^Registration/i.test(r.doc.doc_type||''
 const RTYPE={reg:['Registration',isReg],ins:['Insurance',isIns],regins:['Registration and insurance',r=>isReg(r)||isIns(r)],permit:['Permits only',r=>!isReg(r)&&!isIns(r)]};
 const rtypeOk=r=>!Q.rtype||(RTYPE[Q.rtype]?RTYPE[Q.rtype][1](r):r.doc&&r.doc.doc_type===Q.rtype);
 const dueTxt=d=>d<0?`${-d} d overdue`:d===0?'Today':`in ${d} d`;
-const nextRen=v=>{const r=Object.keys(KINDS).filter(k=>v[k]).map(k=>({k,d:days(v[k])})).sort((a,b)=>a.d-b.d)[0];return r?{t:`${KINDS[r.k]} ${dueTxt(r.d)}`,hot:r.d<=30}:{t:''}};
+const nextRen=v=>{if(v.status==='Sold')return {t:''};const r=Object.keys(KINDS).filter(k=>v[k]).map(k=>({k,d:days(v[k])})).sort((a,b)=>a.d-b.d)[0];return r?{t:`${KINDS[r.k]} ${dueTxt(r.d)}`,hot:r.d<=30}:{t:''}};
 
 // Temporary (lease replacement), Returned and Replaced vehicles are kept on file but not counted in the fleet, like Sold.
 const OUTST=new Set(['Sold','Replaced','Temporary','Returned','Not a vehicle']),inFleet=v=>!!v&&!OUTST.has(v.status);
@@ -291,6 +291,8 @@ function matches(r,coll){
  if(coll==='vehicles'&&isTempV(r)!==(view==='m_temps'))return false;
  if(Q.depot&&depotOf(r)!==Q.depot)return false;
  if(Q.status&&r.status!==Q.status)return false;
+ // sold vehicles stay on file but only show when the Sold status is picked
+ if(coll==='vehicles'&&!Q.status&&r.status==='Sold')return false;
  if(coll==='vehicles'&&Q.company&&(r.company||'')!==Q.company)return false;
  if(!Q.q)return true;const q=Q.q.toLowerCase();
  return SCH[coll].f.some(([k])=>String(r[k]??'').toLowerCase().includes(q));
@@ -300,7 +302,7 @@ function toolbar(coll,extra=''){
  return `<div class="bar"><input class="grow" id="q" type="search" placeholder="Search plate, driver, vendor…" value="${esc(Q.q)}" aria-label="Search">
  <select id="fdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${DEPOTS.map(d=>`<option ${Q.depot===d?'selected':''}>${d}</option>`).join('')}</select>
  ${coll==='vehicles'?`<select id="fco" aria-label="Company" style="width:auto"><option value="">All companies</option>${[...new Set(S.vehicles.map(v=>v.company).filter(Boolean))].sort().map(c=>`<option ${Q.company===c?'selected':''}>${esc(c)}</option>`).join('')}</select>`:''}
- ${st?`<select id="fst" aria-label="Status" style="width:auto"><option value="">All statuses</option>${(Array.isArray(st[2])?st[2].map(x=>[x,x]):Object.entries(JST)).map(([s,l])=>`<option value="${esc(s)}" ${Q.status===s?'selected':''}>${esc(l)}</option>`).join('')}</select>`:''}
+ ${st?`<select id="fst" aria-label="Status" style="width:auto"><option value="">${coll==='vehicles'?'All except Sold':'All statuses'}</option>${(Array.isArray(st[2])?st[2].map(x=>[x,x]):Object.entries(JST)).map(([s,l])=>`<option value="${esc(s)}" ${Q.status===s?'selected':''}>${esc(l)}</option>`).join('')}</select>`:''}
  ${extra}<button type="button" data-exp="${coll}">Export CSV</button>${readOnly||(coll==='vehicles'&&view!=='m_vehicles')||(coll==='handovers'&&ADMIN)||(coll==='repairs'&&!ADMIN)?'':`<button type="button" class="pri" data-add="${coll}">Add ${SCH[coll].one}</button>`}</div>`;
 }
 
