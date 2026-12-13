@@ -155,7 +155,7 @@ const SCH={
  fines:{one:'fine',f:[['plate','Plate no.','plate',1],['date','Offence date','date',1],['authority','Authority',['Dubai Police','RTA','Sharjah Police','Ajman Police','Abu Dhabi Police','Other']],['tc','T.C. no.'],['ticket','Ticket no.'],['offence','Offence'],['driver','Driver'],['amount','Amount, AED','num',1],['points','Black points','num'],['status','Status',['Unpaid','Paid','Recovered from driver','Disputed']]]}
 };
 const TBL={routes:'Route',route_days:'Route day',handovers:'Handover',vehicles:'Vehicle',jobs:'Workshop job',fuel:'Fuel bill',fines:'Fine',documents:'Permit',expenses:'Expense',tyres:'Tyre fitment',tyre_events:'Tyre service',repairs:'Workshop entry',odometer:'Odometer',team:'Team',settings:'Settings',depot_targets:'Route target'};
-const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['routes','Route availability'],['m_vehicles','Vehicles'],['m_routes','Routes'],['m_depots','Depots'],['m_permits','Permit types'],['m_cats','Expense categories'],['m_workshops','Workshops'],['m_reasons','Handover reasons'],['handovers','Vehicle handover'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['ledger','Expense statement'],['mis','MIS report'],['kpi','Fleet KPIs'],['team','Team'],['log','Change log']];
+const VIEWS=[['dashboard','Dashboard'],['vehicles','Vehicles'],['renewals','Renewals'],['documents','Permits'],['repairs','Under repair'],['availability','Availability'],['routes','Route availability'],['m_vehicles','Vehicles'],['m_temps','Temporary vehicles'],['m_routes','Routes'],['m_depots','Depots'],['m_permits','Permit types'],['m_cats','Expense categories'],['m_workshops','Workshops'],['m_reasons','Handover reasons'],['handovers','Vehicle handover'],['mileage','Odometer & mileage'],['jobs','Workshop jobs'],['tyres','Tyres'],['fuel','Fuel'],['expenses','Expenses'],['fines','Fines'],['costs','Monthly cost'],['ledger','Expense statement'],['mis','MIS report'],['kpi','Fleet KPIs'],['team','Team'],['log','Change log']];
 const S={vehicle_swaps:[],master_items:[],routes:[],route_days:[],handovers:[],odometer:[],repairs:[],vehicles:[],documents:[],jobs:[],tyres:[],tyre_events:[],fuel:[],expenses:[],fines:[]};
 const Q={q:'',depot:'',status:'',company:'',win:'30',rtype:''};
 let readOnly=false,view='dashboard';
@@ -271,7 +271,7 @@ let tt;function toast(m,undo){$('tmsg').textContent=m;$('tbtn').style.display=un
 /* ---------- nav ---------- */
 // coordinators see operations only: no costs, expenses or reports
 const COORD_VIEWS=['dashboard','vehicles','repairs','routes','handovers'],COSTT=['jobs','fuel','expenses','fines','tyres','tyre_events'];
-const GROUPS=[['Operations',['dashboard','vehicles','repairs','availability','routes','handovers','renewals','documents','tyres','mileage']],['Costs',['jobs','fuel','expenses','fines','costs']],['Reports',['kpi','ledger','mis']],['Masters',['m_vehicles','m_routes','m_depots','team','m_permits','m_cats','m_workshops','m_reasons']],['Setup',['log']]];
+const GROUPS=[['Operations',['dashboard','vehicles','repairs','availability','routes','handovers','renewals','documents','tyres','mileage']],['Costs',['jobs','fuel','expenses','fines','costs']],['Reports',['kpi','ledger','mis']],['Masters',['m_vehicles','m_temps','m_routes','m_depots','team','m_permits','m_cats','m_workshops','m_reasons']],['Setup',['log']]];
 function nav(){
  const over=renewals().filter(r=>r.d<0).length;
  const open=S.jobs.filter(j=>j.status!=='Closed').length;
@@ -285,7 +285,10 @@ function nav(){
 
 
 /* ---------- filters ---------- */
+const isTempV=v=>v&&(v.status==='Temporary'||v.status==='Returned');
 function matches(r,coll){
+ // temporary (lease replacement) vehicles have their own list in Masters and stay out of the vehicle lists
+ if(coll==='vehicles'&&isTempV(r)!==(view==='m_temps'))return false;
  if(Q.depot&&depotOf(r)!==Q.depot)return false;
  if(Q.status&&r.status!==Q.status)return false;
  if(coll==='vehicles'&&Q.company&&(r.company||'')!==Q.company)return false;
@@ -1017,7 +1020,7 @@ const scaleRO=new ResizeObserver(drawScale);
 function render(){
  if(!ADMIN&&!COORD_VIEWS.includes(view))view='dashboard';
  nav();const m=$('main');if(MASTER_VIEWS.includes(view)&&mastersOpen())MUNLOCK=Date.now();
- m.innerHTML=MASTER_VIEWS.includes(view)&&!mastersOpen()?vLock():view==='team'?mHead('Coordinators and team','Who can open the fleet data, their role, and the depots each coordinator looks after. A coordinator sees only the vehicles of their depots; no depots ticked means all.')+vTeam().replace(/^<h1>[^<]*<\/h1>/,''):view==='m_vehicles'?vMasterVehicles():view==='m_routes'?vMasterRoutes():view==='m_cats'?vMasterCats():MKIND[view]?vMasterList(view):
+ m.innerHTML=MASTER_VIEWS.includes(view)&&!mastersOpen()?vLock():view==='team'?mHead('Coordinators and team','Who can open the fleet data, their role, and the depots each coordinator looks after. A coordinator sees only the vehicles of their depots; no depots ticked means all.')+vTeam().replace(/^<h1>[^<]*<\/h1>/,''):view==='m_vehicles'?vMasterVehicles():view==='m_temps'?vTempVehicles():view==='m_routes'?vMasterRoutes():view==='m_cats'?vMasterCats():MKIND[view]?vMasterList(view):
   view==='dashboard'?vDash():view==='renewals'?vRenewals():
   view==='vehicles'?vList('vehicles','Vehicles','Every vehicle with depot, driver, status and document expiries. Select a row to see its details and history.'+(ADMIN?' Vehicles are added and edited in Masters → Vehicles.':''),''):
   view==='costs'?vCosts():view==='log'?vLog():view==='ledger'?vLedger():view==='mis'?vMis():view==='kpi'?vKpi():view==='tyres'?vTyres():view==='repairs'?vRepairs():view==='mileage'?vMileage():view==='availability'?vAvailability():view==='routes'?vRoutes():view==='handovers'?vHandovers():
@@ -1584,7 +1587,7 @@ async function hPrint(){const r=cur.rec;if(!r||!r.id)return;const w=window.open(
  w.document.open();w.document.write(FK.handoverHtml(r,vByPlate(r.plate),urls,new URL('logo.png',location.href).href));w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(_){}},700)}
 
 /* ---------- masters ---------- */
-const MASTER_VIEWS=['m_vehicles','m_routes','m_depots','team','m_permits','m_cats','m_workshops','m_reasons'];
+const MASTER_VIEWS=['m_vehicles','m_temps','m_routes','m_depots','team','m_permits','m_cats','m_workshops','m_reasons'];
 let MUNLOCK=0;const MLOCK_MS=15*60*1000;
 const mastersOpen=()=>ADMIN&&Date.now()-MUNLOCK<MLOCK_MS;
 const MKIND={m_depots:['depot','Depots','Depots used for vehicles, routes and coordinators. A vehicle\'s depot decides which coordinator sees it.'],m_permits:['permit_type','Permit types','The only permit and document types that can be chosen when adding a permit, and the Permit expense sub-categories.'],m_workshops:['workshop','Workshops','Garages and vendors that can be chosen for vehicles under repair and workshop jobs.'],m_reasons:['change_reason','Handover reasons','Reasons that can be chosen for a User / vehicle change handover, such as annual leave or emergency leave.']};
@@ -1628,6 +1631,12 @@ function vMasterCats(){
   ${c.name==='Permit'?'<p class="note">Sub-categories: the permit types in Masters → Permit types.</p>':`<details style="margin-left:18px"><summary style="cursor:pointer;min-height:40px;display:flex;align-items:center">${subs.length} sub-categor${subs.length===1?'y':'ies'}</summary>${subs.length?`<table class="stack"><tbody>${subs.map(mRow).join('')}</tbody></table>`:'<p class="note">No sub-categories.</p>'}
   <form class="bar" data-madd="expense_cat" data-mparent="${esc(c.name)}"><input class="grow" name="n" placeholder="New sub-category under ${esc(c.name)}" required aria-label="New sub-category"><button type="submit">Add sub-category</button></form></details>`}</div>`}).join('')}`;
 }
+function vTempVehicles(){const sw=S.vehicle_swaps||[];
+ const rows=S.vehicles.filter(isTempV).map(v=>{const w=sw.filter(x=>FK.up(x.temp_plate)===FK.up(v.plate)).sort((a,b)=>String(b.from_date).localeCompare(a.from_date));return {v,w}}).filter(({v})=>!Q.q||JSON.stringify(v).toLowerCase().includes(Q.q.toLowerCase())).sort((a,b)=>String((b.w[0]||{}).from_date||'').localeCompare((a.w[0]||{}).from_date||''));
+ const fuel=p=>S.fuel.filter(f=>FK.up(f.plate)===FK.up(p)),inUse=rows.filter(r=>r.v.status==='Temporary').length;
+ return mHead('Temporary vehicles',`Replacement vehicles the leasing companies gave while a lease vehicle was away. They are added here when an admin approves the handover, are not counted in the fleet, and fuel is booked on them only for the days they were in use. ${inUse} in use now, ${rows.length-inUse} returned.`)+
+ `<div class="bar"><input class="grow" id="q" type="search" placeholder="Search plate…" value="${esc(Q.q)}" aria-label="Search"></div>
+ <div class="scroll"><table><thead><tr><th>Temporary vehicle</th><th>Replaced</th><th>Leasing company</th><th>Depot</th><th>From</th><th>To</th><th>Status</th><th class="n">Fuel bills</th><th class="n">Fuel, AED</th></tr></thead><tbody>${rows.map(({v,w})=>{const f=fuel(v.plate);return w.length?w.map((x,i)=>`<tr data-open="vehicles" data-id="${esc(v.id)}"><td><b>${i?'':esc(v.plate)}</b>${!i&&(v.make||v.model)?`<div class="note">${esc([v.make,v.model].filter(Boolean).join(' '))}</div>`:''}</td><td>${esc(x.original_plate)}</td><td>${esc(x.lessor||v.lessor||v.company||'')}</td><td>${esc(v.depot||'')}</td><td>${esc(fd(x.from_date))}</td><td>${x.to_date?esc(fd(x.to_date)):'<b>in use</b>'}</td><td>${i?'':pill(v.status)}</td><td class="n">${i?'':f.length}</td><td class="n">${i?'':esc(aed(f.reduce((s,y)=>s+num(y.amount),0)))}</td></tr>`).join(''):`<tr data-open="vehicles" data-id="${esc(v.id)}"><td><b>${esc(v.plate)}</b></td><td colspan="5" class="note">${esc(v.notes||'')}</td><td>${pill(v.status)}</td><td class="n">${f.length}</td><td class="n">${esc(aed(f.reduce((s,y)=>s+num(y.amount),0)))}</td></tr>`}).join('')||'<tr><td colspan="9">No temporary vehicles yet.</td></tr>'}</tbody></table></div>`}
 function vMasterVehicles(){return mHead('Vehicles','Add vehicles, edit their details and assign each one to a depot. Coordinators see the vehicles of the depots ticked for them in Coordinators and team.')+vList('vehicles','','',`<button type="button" data-imp>Import CSV</button>`).replace(/^<h1><\/h1><p class="sub"><\/p>/,'')}
 function vMasterRoutes(){const deps=[...new Set(S.routes.map(r=>r.depot).filter(Boolean))].sort();
  return mHead('Routes','The fixed route list used by Route availability.')+`<div class="bar"><select id="rdep" aria-label="Depot" style="width:auto"><option value="">All depots</option>${deps.map(d=>`<option ${RQ.dep===d?'selected':''}>${esc(d)}</option>`).join('')}</select></div>`+vRouteList()}

@@ -382,6 +382,10 @@ await test('lease vehicles: handover types, temporary vehicle not counted, expen
   await m.close();
   const a = await open(WEB, { data: sd });
   ok((await a.textContent('main')).includes('24 vehicles'), 'temporary vehicle counted in the fleet');
+  await go(a, 'm_temps'); await unlock(a);
+  ok((await a.textContent('main')).includes('T9') && (await a.textContent('main')).includes('10002'), 'temporary vehicles list missing T9 (replaces 10002)');
+  await go(a, 'm_vehicles'); ok(await a.locator('tr[data-open]:has-text("T9")').count() === 0, 'temporary vehicle in the main vehicle list');
+  await go(a, 'vehicles'); ok(await a.locator('tr[data-open]:has-text("T9")').count() === 0, 'temporary vehicle in Operations vehicles');
   await go(a, 'fuel');
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Date', 'Vehicle', 'Litres', 'Amount'], [addDays(-1), '10002', 10, 30], [addDays(-1), 'T9', 10, 30]]), 'S');
   const f = path.join(tmpdir(), 'lease-fuel.xlsx'); XLSX.writeFile(wb, f);
