@@ -497,7 +497,7 @@ const mName=m=>new Date(m+'-01T00:00:00').toLocaleDateString('en-GB',{month:'sho
 /* ---------- Fleet KPIs: availability, repair turnaround, fuel cost per km, maintenance cost ---------- */
 // One or two months selected: day by day from the 1st to the month end. Three or more: one point per month.
 const KQ={from:null,to:MON,depot:''};
-const KCOL={a:'light-dark(#257de0,#338ced)',b:'light-dark(#f47230,#e76624)'},KHEX={a:'#257de0',b:'#f47230'};
+const KCOL={a:'light-dark(#257de0,#338ced)',b:'light-dark(#f47230,#e76624)',c:'light-dark(#00b894,#00a888)'},KHEX={a:'#257de0',b:'#f47230',c:'#00b894'};
 const mLabel=m=>new Date(m+'-01T00:00:00').toLocaleDateString('en-GB',{month:'short',year:'2-digit'});
 const dLabel=d=>new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 // working days (Sunday off, as on the Availability page) after the breakdown day up to the day back on the road
@@ -510,10 +510,11 @@ const kFrom=()=>KQ.from||(()=>{const s=kpiStart(),y=prevMonthOf(MON,11);return s
 // availability of one month: per working day (av, F) for the depot filter
 function availMonth(m){const A=availData(m),fl=A.fleet.filter(v=>!KQ.depot||v.depot===KQ.depot),F=fl.length;
  return {F,days:A.daily.map((x,i)=>x.av===undefined||!F?{ds:x.ds,v:null}:{ds:x.ds,v:fl.filter(v=>A.grid[String(v.plate).toUpperCase()][i]===1).length/F*100})}}
-function maintOf(m){let jb=0,pc=0;const jd={},pd={},day=d=>String(d||'').slice(0,10);
+function maintOf(m){let jb=0,pc=0,ty=0;const jd={},pd={},yd={},day=d=>String(d||'').slice(0,10);
+ for(const r of [...S.tyres,...S.tyre_events])if(inMon(r,m)&&depOkK(r.plate)){const a=num(r.cost);if(!a)continue;ty+=a;yd[day(r.date)]=(yd[day(r.date)]||0)+a}
  for(const r of S.jobs)if(inMon(r,m)&&depOkK(r.plate)){let a=0;for(const l of jobLines(r))a+=num(l.amount);jb+=a;jd[day(r.date)]=(jd[day(r.date)]||0)+a}
- for(const r of S.expenses)if(r.payment_type==='Petty cash'&&!MAINT_EXCL.has(r.category)&&depOkK(r.plate)){const a=alloc(r,m);if(!a)continue;pc+=a;const k=inMon(r,m)?day(r.date):m+'-01';pd[k]=(pd[k]||0)+a}
- return {jb,pc,jd,pd}}
+ for(const r of S.expenses)if(!MAINT_EXCL.has(r.category)&&depOkK(r.plate)){const a=alloc(r,m);if(!a)continue;pc+=a;const k=inMon(r,m)?day(r.date):m+'-01';pd[k]=(pd[k]||0)+a}
+ return {jb,pc,ty,jd,pd,yd}}
 function kpiData(){const from=kFrom(),months=monthsBetween(from,KQ.to),daily=months.length<=2,td=today();
  const repStart=S.repairs.length?S.repairs.map(r=>ld(r.in_at).slice(0,7)).sort()[0]:null;
  const costStart=[...S.jobs.map(j=>String(j.date||'').slice(0,7)),...S.expenses.map(e=>String(e.date||'').slice(0,7))].filter(Boolean).sort()[0]||null;
@@ -527,14 +528,14 @@ function kpiData(){const from=kFrom(),months=monthsBetween(from,KQ.to),daily=mon
  D.total={avail:avDays.length?avDays.reduce((s,x)=>s+x.v,0)/avDays.length:null,availN:av.length?av[av.length-1].F:0,availDays:avDays.length,
   tat:fin.length?fin.reduce((s,x)=>s+x.d,0)/fin.length:null,tatN:fin.length,
   cpk:mr.reduce((s,r)=>s+r.kmr,0)>0?mr.reduce((s,r)=>s+r.fuelAmt,0)/mr.reduce((s,r)=>s+r.kmr,0):null,cpkKm:mr.reduce((s,r)=>s+r.kmr,0),cpkN:new Set(mr.map(r=>r.v.plate)).size,
-  maint:mt.length?mt.reduce((s,x)=>s+x.jb+x.pc,0):null,mJobs:mt.reduce((s,x)=>s+x.jb,0),mPetty:mt.reduce((s,x)=>s+x.pc,0)};
+  maint:mt.length?mt.reduce((s,x)=>s+x.jb+x.pc+x.ty,0):null,mJobs:mt.reduce((s,x)=>s+x.jb,0),mPetty:mt.reduce((s,x)=>s+x.pc,0),mTyres:mt.reduce((s,x)=>s+x.ty,0)};
  if(daily){const days=months.flatMap(m=>{const [y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();return Array.from({length:n},(_,i)=>`${m}-${pad2(i+1)}`)});
   const avBy={};months.forEach(m=>{if(repStart&&m>=repStart&&m<=MON)for(const x of availMonth(m).days)avBy[x.ds]=x.v});
-  const mByDay={};mt.forEach(x=>{for(const [k,v] of Object.entries(x.jd))(mByDay[k]??={j:0,p:0}).j+=v;for(const [k,v] of Object.entries(x.pd))(mByDay[k]??={j:0,p:0}).p+=v});
+  const mByDay={};mt.forEach(x=>{for(const [k,v] of Object.entries(x.jd))(mByDay[k]??={j:0,p:0,t:0}).j+=v;for(const [k,v] of Object.entries(x.pd))(mByDay[k]??={j:0,p:0,t:0}).p+=v;for(const [k,v] of Object.entries(x.yd))(mByDay[k]??={j:0,p:0,t:0}).t+=v});
   D.S.avail=days.map(d=>({lab:dLabel(d),v:d>td?null:avBy[d]??null,note:''}));
   D.S.tat=days.map(d=>{const f=fin.filter(x=>x.out===d);return {lab:dLabel(d),v:f.length?f.reduce((s,x)=>s+x.d,0)/f.length:null,note:f.length?`${f.length} job${f.length>1?'s':''}: ${f.map(x=>x.r.plate).join(', ')}`:''}});
   const maintOn=costStart&&months.some(m=>m>=costStart);
-  D.S.maint=days.map(d=>{const o=mByDay[d]||{j:0,p:0};return {lab:dLabel(d),v:maintOn&&d<=td?o.j+o.p:null,mJobs:o.j,mPetty:o.p,note:''}});
+  D.S.maint=days.map(d=>{const o=mByDay[d]||{j:0,p:0,t:0};return {lab:dLabel(d),v:maintOn&&d<=td?o.j+o.p+o.t:null,mJobs:o.j,mPetty:o.p,mTyres:o.t,note:''}});
   // odometer is read once a month, so fuel cost per km is shown by depot (or by vehicle inside one depot) for the period
   const by={};for(const r of mr){const k=KQ.depot?r.v.plate:(r.v.depot||'Not set');const o=by[k]??={km:0,f:0,n:new Set()};o.km+=r.kmr;o.f+=r.fuelAmt;o.n.add(r.v.plate)}
   D.S.cpk=Object.entries(by).map(([k,o])=>({lab:k,v:o.f/o.km,note:`${Math.round(o.km).toLocaleString('en-AE')} km, ${o.n.size} vehicle${o.n.size>1?'s':''}`})).sort((a,b)=>b.v-a.v).slice(0,KQ.depot?20:14);
@@ -542,14 +543,14 @@ function kpiData(){const from=kFrom(),months=monthsBetween(from,KQ.to),daily=mon
   D.S.avail=months.map(m=>{const i=months.indexOf(m),a=(repStart&&m>=repStart&&m<=MON)?availMonth(m):null,w=a?a.days.filter(x=>x.v!=null):[];return {lab:mLabel(m),v:w.length?w.reduce((s,x)=>s+x.v,0)/w.length:null,note:w.length?`${a.F} vehicles, ${w.length} working days`:''}});
   D.S.tat=months.map(m=>{const f=finished.filter(x=>x.out.slice(0,7)===m);return {lab:mLabel(m),v:f.length?f.reduce((s,x)=>s+x.d,0)/f.length:null,note:f.length?`${f.length} job${f.length>1?'s':''} finished`:''}});
   D.S.cpk=months.map(m=>{const rr=mileRows(m).filter(r=>!r.hrs&&r.kmr>0&&r.fuelAmt>0&&(!KQ.depot||r.v.depot===KQ.depot)),k=rr.reduce((s,r)=>s+r.kmr,0),f=rr.reduce((s,r)=>s+r.fuelAmt,0);return {lab:mLabel(m),v:k>0?f/k:null,note:k>0?`${Math.round(k).toLocaleString('en-AE')} km, ${rr.length} vehicles`:''}});
-  D.S.maint=months.map(m=>{if(!(costStart&&m>=costStart&&m<=MON))return {lab:mLabel(m),v:null};const x=maintOf(m);return {lab:mLabel(m),v:x.jb+x.pc,mJobs:x.jb,mPetty:x.pc,note:`jobs ${aed(x.jb)} · petty cash ${aed(x.pc)}`}});
+  D.S.maint=months.map(m=>{if(!(costStart&&m>=costStart&&m<=MON))return {lab:mLabel(m),v:null};const x=maintOf(m);return {lab:mLabel(m),v:x.jb+x.pc+x.ty,mJobs:x.jb,mPetty:x.pc,mTyres:x.ty,note:`jobs ${aed(x.jb)} · tyres ${aed(x.ty)} · bills ${aed(x.pc)}`}});
  }
  return D}
 const KPIS=[
  {k:'avail',no:'01',t:'Fleet availability',how:'Trucks and tractors available ÷ total fleet, each working day (Sunday off), averaged. A vehicle in the workshop counts as not available.',fmt:v=>v.toFixed(1)+'%',ax:v=>Math.round(v)+'%',better:'up'},
  {k:'tat',no:'02',t:'Repair turnaround time',how:'Working days from breakdown (in workshop) to back on the road, averaged over the workshop jobs finished.',dayHow:'Each point is the average of the jobs finished that day.',fmt:v=>v.toFixed(1)+' days',ax:v=>(Math.round(v*10)/10)+'',better:'down'},
  {k:'cpk',no:'03',t:'Fuel cost per km',how:'Total fuel cost (Lootah credit + petty cash) ÷ total km driven from the odometer readings, for the vehicles with both.',dayHow:'Odometer readings are taken once a month, so for one or two months this is shown by depot (by vehicle when one depot is selected) instead of by day.',fmt:v=>'AED '+v.toFixed(2),ax:v=>v.toFixed(2),better:'down'},
- {k:'maint',no:'04',t:'Maintenance cost',how:'Workshop jobs + maintenance bills paid by petty cash (fuel, permits, fines, parking and similar are left out).',dayHow:'Each bar is the jobs and petty-cash bills dated that day.',fmt:v=>aed(v),ax:v=>v>=1000?(Math.round(v/100)/10)+'k':Math.round(v)+'',better:'down',stack:[['mJobs','Workshop jobs','a'],['mPetty','Petty cash','b']]}];
+ {k:'maint',no:'04',t:'Maintenance cost',how:'Workshop jobs (AMC included) + tyres + maintenance bills paid by petty cash or company card (fuel, lease, permits, fines, parking and similar are left out).',dayHow:'Each bar is the jobs, tyres and maintenance bills dated that day.',fmt:v=>aed(v),ax:v=>v>=1000?(Math.round(v/100)/10)+'k':Math.round(v)+'',better:'down',stack:[['mJobs','Workshop jobs','a'],['mTyres','Tyres','c'],['mPetty','Bills (petty cash, card)','b']]}];
 const kBars=(K,D)=>K.stack||(K.k==='cpk'&&D.mode==='day');
 const niceStep=v=>{if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p};
 // one chart as SVG; c = colours (CSS vars on the page, hex for export)
@@ -565,13 +566,13 @@ function kpiSvg(K,D,c,H=250){const rows=D.S[K.k],W=640,L=52,R=16,T=18,B=34,pw=W-
  if(bars){const bw=Math.max(2,Math.min(36,step*0.7));rows.forEach((r,i)=>{if(r.v==null||r.v<=0)return;const parts=K.stack?K.stack.map(([f,lab,col])=>[r[f]||0,lab,col]):[[r.v,K.t,'a']];let base=0;
    const last=parts.map(p=>p[0]>0).lastIndexOf(true);
    parts.forEach(([v,lab,col],si)=>{if(v<=0)return;const y1=y(base+v),y0=y(base),h=Math.max(0.5,y0-y1-(base>0?2:0));g+=`<rect x="${x(i)-bw/2}" y="${y1}" width="${bw}" height="${h}" rx="${si===last?Math.min(4,bw/3):0}" style="fill:${c[col]}"></rect>`;base+=v});
-   g+=`<rect x="${x(i)-step/2}" y="${T}" width="${step}" height="${ph}" style="fill:transparent"><title>${esc(r.lab)}: ${esc(K.fmt(r.v))}${K.stack?` (jobs ${esc(aed(r.mJobs||0))}, petty cash ${esc(aed(r.mPetty||0))})`:''}${r.note?' · '+esc(r.note):''}</title></rect>`})}
+   g+=`<rect x="${x(i)-step/2}" y="${T}" width="${step}" height="${ph}" style="fill:transparent"><title>${esc(r.lab)}: ${esc(K.fmt(r.v))}${K.stack?` (jobs ${esc(aed(r.mJobs||0))}, tyres ${esc(aed(r.mTyres||0))}, bills ${esc(aed(r.mPetty||0))})`:''}${r.note?' · '+esc(r.note):''}</title></rect>`})}
  else{let d='';rows.forEach((r,i)=>{if(r.v==null)return;d+=(d?'L':'M')+x(i).toFixed(1)+' '+y(r.v).toFixed(1)});
   g+=`<path d="${d}" style="fill:none;stroke:${c.a};stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>`;
   const rr=n>40?3:4;rows.forEach((r,i)=>{if(r.v==null)return;g+=`<circle cx="${x(i)}" cy="${y(r.v)}" r="${rr}" style="fill:${c.a};stroke:${c.bg};stroke-width:1.5"/><rect x="${x(i)-step/2}" y="${T}" width="${step}" height="${ph}" style="fill:transparent"><title>${esc(r.lab)}: ${esc(K.fmt(r.v))}${r.note?' · '+esc(r.note):''}</title></rect>`})}
  return g+'</svg>'}
-const KPAGE={ink:'var(--ink)',mute:'var(--mute)',line:'var(--line)',bg:'var(--panel)',a:KCOL.a,b:KCOL.b},KEXP={ink:'#191919',mute:'#666666',line:'#e3e3e3',bg:'#ffffff',a:KHEX.a,b:KHEX.b};
-function kpiNote(K,t){return K.k==='avail'?`${t.availN} vehicles, ${t.availDays} working days`:K.k==='tat'?`${t.tatN} job${t.tatN===1?'':'s'} finished`:K.k==='cpk'?`${Math.round(t.cpkKm).toLocaleString('en-AE')} km, ${t.cpkN} vehicles`:`jobs ${aed(t.mJobs)} · petty cash ${aed(t.mPetty)}`}
+const KPAGE={ink:'var(--ink)',mute:'var(--mute)',line:'var(--line)',bg:'var(--panel)',a:KCOL.a,b:KCOL.b,c:KCOL.c},KEXP={ink:'#191919',mute:'#666666',line:'#e3e3e3',bg:'#ffffff',a:KHEX.a,b:KHEX.b,c:KHEX.c};
+function kpiNote(K,t){return K.k==='avail'?`${t.availN} vehicles, ${t.availDays} working days`:K.k==='tat'?`${t.tatN} job${t.tatN===1?'':'s'} finished`:K.k==='cpk'?`${Math.round(t.cpkKm).toLocaleString('en-AE')} km, ${t.cpkN} vehicles`:`jobs ${aed(t.mJobs)} · tyres ${aed(t.mTyres)} · bills ${aed(t.mPetty)}`}
 // headline: the whole selected period; for a monthly view also the change against the month before the last
 function kpiLatest(K,D){const t=D.total;if(t[K.k]==null)return {txt:'No data yet',sub:D.label};let sub=`${D.label} · ${kpiNote(K,t)}`;
  if(D.mode==='month'){const w=D.S[K.k].filter(r=>r.v!=null),a=w[w.length-1],b=w[w.length-2];if(a)sub+=` · ${a.lab}: ${K.fmt(a.v)}`;if(a&&b){const d=a.v-b.v,good=K.better==='up'?d>0:d<0;if(Math.abs(d)>1e-9)sub+=` (${d>0?'▲':'▼'} ${K.k==='maint'?aed(Math.abs(d)):K.k==='avail'?Math.abs(d).toFixed(1)+' pts':K.k==='cpk'?Math.abs(d).toFixed(2):Math.abs(d).toFixed(1)} vs ${b.lab}, ${good?'better':'worse'})`}}

@@ -364,6 +364,20 @@ await test('fleet KPIs: four monthly charts, PowerPoint and PDF export', async (
   const c = await open(WEB, { email: 'north@test.local' }); await go(c, 'kpi'); ok(!(await c.textContent('main')).includes('Fleet KPIs'), 'coordinator sees KPIs'); await c.close();
   return p;
 });
+await test('maintenance cost KPI includes tyres and company-card bills', async () => {
+  const sd = seed(); const d = prevMon + '-12';
+  sd.repairs.push({ id: 'rk-m', plate: '10003', in_at: `${prevMon}-05T05:00:00Z`, out_at: `${prevMon}-09T05:00:00Z`, workshop: 'G', complaint: 'Service' });
+  sd.jobs.push({ id: 'jm', plate: '10001', date: d, vendor: 'G', status: 'Closed', lines: [{ cat: 'Brake', amount: 1000 }], cost: 1000 });
+  sd.tyres.push({ id: 'tm', plate: '10001', date: d, cost: 400 });
+  sd.expenses.push({ id: 'em1', plate: '10001', date: d, payment_type: 'Company card', category: 'Battery', amount: 300 }, { id: 'em2', plate: '10001', date: d, payment_type: 'Company card', category: 'Lease', amount: 9999 });
+  const p = await open(WEB, { data: sd }); await go(p, 'kpi');
+  await p.fill('#kfrom', prevMon); await p.dispatchEvent('#kfrom', 'change'); await p.waitForTimeout(200); await p.fill('#kto', prevMon); await p.dispatchEvent('#kto', 'change'); await p.waitForTimeout(300);
+  const t = await p.textContent('main');
+  ok(/tyres AED\s?400/.test(t), 'tyres missing from maintenance: ' + (t.match(/jobs AED[^·]*·[^·]*·[^\n]{0,30}/) || [''])[0]);
+  ok(/bills AED\s?300/.test(t), 'company-card bill missing / lease counted');
+  return p;
+});
+
 await test('lease vehicles: handover types, temporary vehicle not counted, expenses locked to the vehicle in use', async () => {
   const sd = seed(); sd.vehicles.find(v => v.plate === '10001').company = 'DOLLAR'; sd.vehicles.find(v => v.plate === '10002').company = 'AL BAHAR';
   sd.vehicles.push({ id: 'tv', plate: 'T9', type: 'Truck', status: 'Temporary', depot: 'South', company: 'AL BAHAR' });
