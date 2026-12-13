@@ -623,6 +623,16 @@ await test('imports: workshop jobs and petty cash expenses from Excel, duplicate
   return p;
 });
 
+await test('sold vehicles leave the vehicle lists and the count, and show in Sold vehicles', async () => {
+  const sd = seed(); const v = sd.vehicles.find(x => x.plate === '10024'); v.status = 'Sold'; v.sold_date = `${MON}-02`; v.sale_note = 'Buyer X, AED 20,000';
+  const p = await open(WEB, { data: sd });
+  ok((await p.textContent('main')).includes('23 vehicles'), 'sold vehicle still counted');
+  await go(p, 'm_vehicles'); await unlock(p); ok(await p.locator('tr[data-open]:has-text("10024")').count() === 0, 'sold vehicle in Masters vehicles');
+  await go(p, 'vehicles'); ok(await p.locator('tr[data-open]:has-text("10024")').count() === 0, 'sold vehicle in Operations vehicles');
+  await go(p, 'm_sold'); const t = await p.textContent('main'); ok(t.includes('10024') && t.includes('Buyer X'), 'sold vehicle missing from Sold vehicles');
+  return p;
+});
+
 await browser.close();
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) process.exit(1);
