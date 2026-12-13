@@ -379,6 +379,23 @@ await test('maintenance cost KPI includes tyres and company-card bills', async (
   return p;
 });
 
+await test('AMC section: per vehicle each month, copied from the month before, sold vehicles left out, not on Expenses', async () => {
+  const sd = seed(); sd.vehicles.find(v => v.plate === '10003').status = 'Sold';
+  sd.expenses.push(...['10001', '10002', '10003'].map((pl, i) => ({ id: 'amc' + i, plate: pl, date: prevMon + '-28', category: 'AMC', payment_type: 'Credit', vendor: 'Royal Smart', amount: 1023.75, description: 'AMC Jan 2000 (AED 975 + 5% VAT)' })));
+  const p = await open(WEB, { data: sd }); await go(p, 'amc');
+  let t = await p.textContent('main'); ok(t.includes('3 vehicles') && t.includes('3,071'), 'previous month AMC not listed: ' + t.slice(0, 300));
+  await p.fill('#amcmon', MON); await p.dispatchEvent('#amcmon', 'change'); await p.waitForTimeout(200);
+  await p.click('[data-amcprep]'); await p.waitForTimeout(200);
+  ok(await p.locator('[data-amci="2"]').isChecked() === false && await p.locator('[data-amci="0"]').isChecked(), 'sold vehicle should be unticked');
+  await p.fill('[data-amca="1"]', '1155'); await p.fill('#amcadd', '10004 500');
+  await p.click('[data-amcsave]'); await p.waitForTimeout(500);
+  const got = await p.evaluate((m) => window.__DB.expenses.filter(e => e.category === 'AMC' && String(e.date).startsWith(m)).map(e => e.plate + ':' + e.amount + ':' + e.vendor).sort(), MON);
+  ok(JSON.stringify(got) === JSON.stringify(['10001:1023.75:Royal Smart', '10002:1155:Royal Smart', '10004:500:Royal Smart']), 'AMC saved wrong: ' + JSON.stringify(got));
+  await go(p, 'expenses'); ok(!(await p.textContent('main')).includes('Royal Smart'), 'AMC shown on the Expenses page');
+  await go(p, 'jobs'); await p.click('[data-add=jobs]'); ok(!(await p.locator('#frm select option', { hasText: /^AMC$/ }).count()), 'AMC offered as a workshop job category'); await p.click('#frm [data-close]');
+  return p;
+});
+
 await test('lease vehicles: handover types, temporary vehicle not counted, expenses locked to the vehicle in use', async () => {
   const sd = seed(); sd.vehicles.find(v => v.plate === '10001').company = 'DOLLAR'; sd.vehicles.find(v => v.plate === '10002').company = 'AL BAHAR';
   sd.vehicles.push({ id: 'tv', plate: 'T9', type: 'Truck', status: 'Temporary', depot: 'South', company: 'AL BAHAR' });
