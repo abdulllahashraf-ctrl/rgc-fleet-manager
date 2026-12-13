@@ -634,6 +634,17 @@ await test('sold vehicles leave the vehicle lists and the count, and show in Sol
   return p;
 });
 
+await test('AMC jobs count as repair cost but not as workshop jobs', async () => {
+  const sd = seed();
+  sd.jobs.push(...['10001', '10002', '10003'].map((pl, i) => ({ id: 'amc' + i, plate: pl, date: MON + '-03', vendor: 'AMC Co', status: 'PR pending', lines: [{ cat: 'AMC', desc: 'AMC', amount: 1000 }], cost: 1000 })));
+  const p = await open(WEB, { data: sd });
+  const t = await p.textContent('main');
+  ok(/Open workshop jobs\s*1\s*1 waiting/.test(t), 'AMC jobs counted as open workshop jobs: ' + t.slice(t.indexOf('Open workshop'), t.indexOf('Open workshop') + 40));
+  ok(/1 jobs \+ AMC/.test(t), 'month job count should read "1 jobs + AMC"');
+  ok(t.includes('3,500') || t.includes('3500'), 'AMC cost missing from workshop cost');
+  return p;
+});
+
 await browser.close();
 console.log(`\n${passed} passed, ${failed.length} failed`);
 if (failed.length) process.exit(1);

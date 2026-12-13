@@ -221,6 +221,10 @@ const JST={'PR pending':'PR pending','PO pending':'PR created · PO pending','PO
 const jobStLabel=j=>JST[j.status]||j.status||'';
 const jobLines=j=>Array.isArray(j.lines)&&j.lines.length?j.lines:(num(j.cost)?[{cat:'',desc:j.description||'',amount:num(j.cost)}]:[]);
 const jobCat=l=>l.cat||'Workshop (no category)';
+/* fixed monthly contracts (AMC): counted in repair & maintenance cost, never in job counts */
+const FIXED_JOB_CATS=new Set(['AMC']);
+const isFixedJob=j=>{const L=jobLines(j);return L.length>0&&L.every(l=>FIXED_JOB_CATS.has(l.cat))};
+const countedJobs=a=>a.filter(j=>!isFixedJob(j));
 const NUMF=new Set(['max_vehicles','sort','start_km','end_km','ideal_days','year','shutters','odo','next_svc_km','cost','litres','amount','points','spread_months']);
 function clean(coll,rec){
  const b={};
@@ -276,7 +280,7 @@ const COORD_VIEWS=['dashboard','vehicles','repairs','routes','handovers'],COSTT=
 const GROUPS=[['Operations',['dashboard','vehicles','repairs','availability','routes','handovers','renewals','documents','tyres','mileage']],['Costs',['jobs','fuel','expenses','fines','costs']],['Reports',['kpi','ledger','mis']],['Masters',['m_vehicles','m_temps','m_sold','m_routes','m_depots','team','m_permits','m_cats','m_workshops','m_reasons']],['Setup',['log']]];
 function nav(){
  const over=renewals().filter(r=>r.d<0).length;
- const open=S.jobs.filter(j=>j.status!=='Closed').length;
+ const open=countedJobs(S.jobs).filter(j=>j.status!=='Closed').length;
  const unpaid=S.fines.filter(f=>f.status==='Unpaid').length;
  const ct={renewals:over,jobs:open,fines:unpaid,repairs:S.repairs.filter(x=>!x.out_at).length};
  const lab={...Object.fromEntries(VIEWS),team:'Coordinators and team'};const GR=ADMIN?GROUPS:[['Operations',COORD_VIEWS]];const g=GR.find(x=>x[1].includes(view))||GR[0];
@@ -961,7 +965,7 @@ function vDash(){
  const ren=renewals(),over=ren.filter(r=>r.d<0).length,d30=ren.filter(r=>r.d>=0&&r.d<=30).length;
  const act=S.vehicles.filter(v=>inFleet(v));
  const ws=act.filter(v=>v.status==='In workshop'||v.status==='Off-road'||openRepair(v.plate)).length;
- const openJ=S.jobs.filter(j=>j.status!=='Closed'),awa=openJ.filter(j=>j.status==='PO pending'||j.status==='Awaiting approval').length;
+ const openJ=countedJobs(S.jobs).filter(j=>j.status!=='Closed'),awa=openJ.filter(j=>j.status==='PO pending'||j.status==='Awaiting approval').length;
  const mJ=S.jobs.filter(j=>String(j.date).startsWith(MON)),mF=S.fuel.filter(f=>String(f.date).startsWith(MON));
  const mc=monthCosts(MON),mCost=mc.reduce((s,r)=>s+r.work+r.tyres,0),mFuel=mc.reduce((s,r)=>s+r.fuel,0),mOther=mc.reduce((s,r)=>s+r.exp+r.permits+r.fines,0),mTotal=mc.reduce((s,r)=>s+r.total,0);
  const unp=S.fines.filter(f=>f.status==='Unpaid'),unpA=unp.reduce((s,f)=>s+num(f.amount),0);
@@ -980,7 +984,7 @@ function vDash(){
   <div class="kpi"><small>Workshop / off-road</small><b>${ws}</b><small>${act.length?Math.round(ws/act.length*100):0}% of fleet</small></div>
   <div class="kpi"><small>Open workshop jobs</small><b>${openJ.length}</b><small>${awa} waiting for PO</small></div>
   <div class="kpi"><small>Total fleet cost, ${mname}</small><b>${esc(aed(mTotal))}</b><small><a href="#costs" style="color:inherit">per vehicle</a></small></div>
-  <div class="kpi"><small>Workshop and tyres, ${mname}</small><b>${esc(aed(mCost))}</b><small>${mJ.length} jobs</small></div>
+  <div class="kpi"><small>Workshop and tyres, ${mname}</small><b>${esc(aed(mCost))}</b><small>${countedJobs(mJ).length} jobs${mJ.some(isFixedJob)?' + AMC':''}</small></div>
   <div class="kpi"><small>Fuel, ${mname}</small><b>${esc(aed(mFuel))}</b><small>${mF.reduce((s,f)=>s+num(f.litres),0).toLocaleString('en-AE')} litres</small></div>
   <div class="kpi"><small>Unpaid fines</small><b>${esc(aed(unpA))}</b><small>${unp.length} tickets</small></div>
  </div>
@@ -1096,7 +1100,7 @@ function history(v){
  const tot=(a,k)=>a.reduce((s,x)=>s+num(x[k]),0),m=monthCosts(MON).find(x=>(x.plate||'').toUpperCase()===P);
  const ev=[...j.map(x=>[x.date,`${x.kind||'Job'}: ${x.description||x.vendor||''}`,aed(x.cost)]),...ty.map(x=>[x.date,`Tyre fitted: ${x.position||''} ${x.serial_no?'#'+x.serial_no:''} at ${km(x.fitted_km)}`,aed(x.cost)]),...te.map(x=>[x.date,`${x.event||'Tyre service'} ${x.position?'('+x.position+')':''} at ${km(x.km)}`,aed(x.cost)]),...e.map(x=>[x.date,`${x.category||'Expense'}: ${x.description||''}`,aed(x.amount)]),...n.map(x=>[x.date,`Fine: ${x.offence||x.authority||''} (${x.status||''})`,aed(x.amount)])].sort((a,b)=>String(b[0]).localeCompare(String(a[0]))).slice(0,10);
  return `<div class="hist"><h2>Permits and documents</h2>${dc.length?`<ul class="list">${dc.map(x=>{const d=days(x.expiry);return `<li><span>${esc(x.doc_type)}${x.doc_no?' · '+esc(x.doc_no):''}</span><span class="due ${d<=30?'hot':''}">${esc(fd(x.expiry))} · ${dueTxt(d)}</span></li>`}).join('')}</ul>`:'<p class="sub">No permits recorded. Add them on the Permits page.</p>'}
- <h2 style="margin-top:20px">Costs</h2><div class="kpis" style="margin:0 0 12px"><div class="kpi"><small>This month</small><b>${esc(aed(m?m.total:0))}</b></div><div class="kpi"><small>Workshop, all time</small><b>${esc(aed(tot(j,'cost')))}</b><small>${j.length} jobs · ${j.filter(x=>x.status!=='Closed').length} without invoice</small></div><div class="kpi"><small>Tyres, all time</small><b>${esc(aed(tot(ty,'cost')+tot(te,'cost')))}</b><small>${ty.length} fitted · ${te.length} services</small></div><div class="kpi"><small>Fuel, all time</small><b>${esc(aed(tot(u,'amount')))}</b></div><div class="kpi"><small>Expenses, all time</small><b>${esc(aed(tot(e,'amount')))}</b></div></div>
+ <h2 style="margin-top:20px">Costs</h2><div class="kpis" style="margin:0 0 12px"><div class="kpi"><small>This month</small><b>${esc(aed(m?m.total:0))}</b></div><div class="kpi"><small>Workshop, all time</small><b>${esc(aed(tot(j,'cost')))}</b><small>${countedJobs(j).length} jobs${j.some(isFixedJob)?' + AMC':''} · ${countedJobs(j).filter(x=>x.status!=='Closed').length} without invoice</small></div><div class="kpi"><small>Tyres, all time</small><b>${esc(aed(tot(ty,'cost')+tot(te,'cost')))}</b><small>${ty.length} fitted · ${te.length} services</small></div><div class="kpi"><small>Fuel, all time</small><b>${esc(aed(tot(u,'amount')))}</b></div><div class="kpi"><small>Expenses, all time</small><b>${esc(aed(tot(e,'amount')))}</b></div></div>
  <h2>Recent history</h2><ul class="list">${ev.map(x=>`<li><span>${fd(x[0])} · ${esc(x[1])}</span><span class="n">${esc(x[2])}</span></li>`).join('')||'<li>No records yet.</li>'}</ul></div>`;
 }
 function openForm(coll,rec,pv){
