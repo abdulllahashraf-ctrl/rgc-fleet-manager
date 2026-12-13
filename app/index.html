@@ -212,7 +212,7 @@ const sb=window.supabase&&CFG.supabaseUrl?window.supabase.createClient(CFG.supab
 let TEAM=[],SET={reminder_days:30},ME='',TARGETS=[],ADMIN=false;
 const EXTRA={repairs:['out_at','original_eta','eta_history','source'],jobs:['cost','kind'],handovers:['status','return_note']};
 /* workshop jobs: cost lines by category; counted as expense from the job date. Status follows PR -> PO -> invoice */
-const JOB_EXCL=['Fuel','Parking Expense','Rental Expense','Lease & Rental','Entry pass','Typing Charges','Traffic Fine','Traffic Fines','Vehicle Renewal','Vehicle Renewal & Registration','Vehicle Passing','Vehicle Transfer','Vehicle Cancellation','Permit','Permits','Toll','Adhoc Expenses','GPS Tracking/Asateel'];
+const JOB_EXCL=['Fuel','Parking Expense','Rental Expense','Lease','Lease & Rental','Entry pass','Typing Charges','Traffic Fine','Traffic Fines','Vehicle Renewal','Vehicle Renewal & Registration','Vehicle Passing','Vehicle Transfer','Vehicle Cancellation','Permit','Permits','Toll','Adhoc Expenses','GPS Tracking/Asateel'];
 const JOB_CATS=[...Object.keys(CATS).filter(c=>!JOB_EXCL.includes(c)),'Shutter Repair','Passing Repair','Labour'].filter((c,i,a)=>a.indexOf(c)===i);
 const KIND_CAT={Bodywork:'Body Repair',Tyres:'Tire Services',Service:'Periodic Maintenance'};
 const has=x=>String(x??'').trim()!=='';
