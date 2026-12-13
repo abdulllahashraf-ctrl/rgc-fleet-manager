@@ -540,7 +540,7 @@ function dummy(coll) {
     else if (t === 'cat') { v = Object.keys(CATS).find(c => (CATS[c] || []).length); w = v; }
     else if (t === 'sub') { v = CATS[rec.category][0]; w = v; }
     else if (t === 'lines') { v = [{ cat: JOB_CATS[0], desc: 'Front pads, rear shoes', amount: 150 }, { cat: 'Labour', desc: 'Fitting "both" axles', amount: 50 }]; }
-    else if (t === 'jstatus' || t === 'ro' || k === 'damages' || k === 'photos') { continue; }
+    else if (t === 'jstatus' || t === 'ro' || k === 'damages' || k === 'photos' || k === 'sold_date' || k === 'sale_note') { continue; }
     else { v = `V ${k}, with comma`; w = v; }
     rec[k] = v; if (w !== undefined) want[L] = w;
   }
