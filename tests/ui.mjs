@@ -375,6 +375,7 @@ await test('maintenance cost KPI includes tyres and company-card bills', async (
   const t = await p.textContent('main');
   ok(/tyres AED\s?400/.test(t), 'tyres missing from maintenance: ' + (t.match(/jobs AED[^·]*·[^·]*·[^\n]{0,30}/) || [''])[0]);
   ok(/bills AED\s?300/.test(t), 'company-card bill missing / lease counted');
+  ok(await p.locator('.kgrid svg >> nth=3').locator('rect[rx]').count() >= 1 && (await p.locator('.kgrid > div >> nth=3').textContent()).includes('Month'), 'one-month maintenance should be one monthly bar');
   return p;
 });
 

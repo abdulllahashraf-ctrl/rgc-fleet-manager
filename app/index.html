@@ -518,6 +518,7 @@ function maintOf(m){let jb=0,pc=0,ty=0;const jd={},pd={},yd={},day=d=>String(d||
 function kpiData(){const from=kFrom(),months=monthsBetween(from,KQ.to),daily=months.length<=2,td=today();
  const repStart=S.repairs.length?S.repairs.map(r=>ld(r.in_at).slice(0,7)).sort()[0]:null;
  const costStart=[...S.jobs.map(j=>String(j.date||'').slice(0,7)),...S.expenses.map(e=>String(e.date||'').slice(0,7))].filter(Boolean).sort()[0]||null;
+ const maintMonths=()=>months.map(m=>{if(!(costStart&&m>=costStart&&m<=MON))return {lab:mLabel(m),v:null};const x=maintOf(m);return {lab:mLabel(m),v:x.jb+x.pc+x.ty,mJobs:x.jb,mPetty:x.pc,mTyres:x.ty,note:`jobs ${aed(x.jb)} · tyres ${aed(x.ty)} · bills ${aed(x.pc)}`}});
  const finished=S.repairs.filter(r=>r.out_at&&depOkK(r.plate)).map(r=>({r,out:ld(r.out_at),d:workDaysBetween(ld(r.in_at),ld(r.out_at))}));
  const D={mode:daily?'day':'month',from,to:KQ.to,months,label:months.length>1?`${mLabel(months[0])} – ${mLabel(months[months.length-1])}`:new Date(months[0]+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'}),S:{}};
  // whole-period figures (headline)
@@ -531,11 +532,9 @@ function kpiData(){const from=kFrom(),months=monthsBetween(from,KQ.to),daily=mon
   maint:mt.length?mt.reduce((s,x)=>s+x.jb+x.pc+x.ty,0):null,mJobs:mt.reduce((s,x)=>s+x.jb,0),mPetty:mt.reduce((s,x)=>s+x.pc,0),mTyres:mt.reduce((s,x)=>s+x.ty,0)};
  if(daily){const days=months.flatMap(m=>{const [y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();return Array.from({length:n},(_,i)=>`${m}-${pad2(i+1)}`)});
   const avBy={};months.forEach(m=>{if(repStart&&m>=repStart&&m<=MON)for(const x of availMonth(m).days)avBy[x.ds]=x.v});
-  const mByDay={};mt.forEach(x=>{for(const [k,v] of Object.entries(x.jd))(mByDay[k]??={j:0,p:0,t:0}).j+=v;for(const [k,v] of Object.entries(x.pd))(mByDay[k]??={j:0,p:0,t:0}).p+=v;for(const [k,v] of Object.entries(x.yd))(mByDay[k]??={j:0,p:0,t:0}).t+=v});
   D.S.avail=days.map(d=>({lab:dLabel(d),v:d>td?null:avBy[d]??null,note:''}));
   D.S.tat=days.map(d=>{const f=fin.filter(x=>x.out===d);return {lab:dLabel(d),v:f.length?f.reduce((s,x)=>s+x.d,0)/f.length:null,note:f.length?`${f.length} job${f.length>1?'s':''}: ${f.map(x=>x.r.plate).join(', ')}`:''}});
-  const maintOn=costStart&&months.some(m=>m>=costStart);
-  D.S.maint=days.map(d=>{const o=mByDay[d]||{j:0,p:0,t:0};return {lab:dLabel(d),v:maintOn&&d<=td?o.j+o.p+o.t:null,mJobs:o.j,mPetty:o.p,mTyres:o.t,note:''}});
+  D.S.maint=maintMonths(); // maintenance cost is always shown per month, even for a one-month range
   // odometer is read once a month, so fuel cost per km is shown by depot (or by vehicle inside one depot) for the period
   const by={};for(const r of mr){const k=KQ.depot?r.v.plate:(r.v.depot||'Not set');const o=by[k]??={km:0,f:0,n:new Set()};o.km+=r.kmr;o.f+=r.fuelAmt;o.n.add(r.v.plate)}
   D.S.cpk=Object.entries(by).map(([k,o])=>({lab:k,v:o.f/o.km,note:`${Math.round(o.km).toLocaleString('en-AE')} km, ${o.n.size} vehicle${o.n.size>1?'s':''}`})).sort((a,b)=>b.v-a.v).slice(0,KQ.depot?20:14);
@@ -543,14 +542,14 @@ function kpiData(){const from=kFrom(),months=monthsBetween(from,KQ.to),daily=mon
   D.S.avail=months.map(m=>{const i=months.indexOf(m),a=(repStart&&m>=repStart&&m<=MON)?availMonth(m):null,w=a?a.days.filter(x=>x.v!=null):[];return {lab:mLabel(m),v:w.length?w.reduce((s,x)=>s+x.v,0)/w.length:null,note:w.length?`${a.F} vehicles, ${w.length} working days`:''}});
   D.S.tat=months.map(m=>{const f=finished.filter(x=>x.out.slice(0,7)===m);return {lab:mLabel(m),v:f.length?f.reduce((s,x)=>s+x.d,0)/f.length:null,note:f.length?`${f.length} job${f.length>1?'s':''} finished`:''}});
   D.S.cpk=months.map(m=>{const rr=mileRows(m).filter(r=>!r.hrs&&r.kmr>0&&r.fuelAmt>0&&(!KQ.depot||r.v.depot===KQ.depot)),k=rr.reduce((s,r)=>s+r.kmr,0),f=rr.reduce((s,r)=>s+r.fuelAmt,0);return {lab:mLabel(m),v:k>0?f/k:null,note:k>0?`${Math.round(k).toLocaleString('en-AE')} km, ${rr.length} vehicles`:''}});
-  D.S.maint=months.map(m=>{if(!(costStart&&m>=costStart&&m<=MON))return {lab:mLabel(m),v:null};const x=maintOf(m);return {lab:mLabel(m),v:x.jb+x.pc+x.ty,mJobs:x.jb,mPetty:x.pc,mTyres:x.ty,note:`jobs ${aed(x.jb)} · tyres ${aed(x.ty)} · bills ${aed(x.pc)}`}});
+  D.S.maint=maintMonths();
  }
  return D}
 const KPIS=[
  {k:'avail',no:'01',t:'Fleet availability',how:'Trucks and tractors available ÷ total fleet, each working day (Sunday off), averaged. A vehicle in the workshop counts as not available.',fmt:v=>v.toFixed(1)+'%',ax:v=>Math.round(v)+'%',better:'up'},
  {k:'tat',no:'02',t:'Repair turnaround time',how:'Working days from breakdown (in workshop) to back on the road, averaged over the workshop jobs finished.',dayHow:'Each point is the average of the jobs finished that day.',fmt:v=>v.toFixed(1)+' days',ax:v=>(Math.round(v*10)/10)+'',better:'down'},
  {k:'cpk',no:'03',t:'Fuel cost per km',how:'Total fuel cost (Lootah credit + petty cash) ÷ total km driven from the odometer readings, for the vehicles with both.',dayHow:'Odometer readings are taken once a month, so for one or two months this is shown by depot (by vehicle when one depot is selected) instead of by day.',fmt:v=>'AED '+v.toFixed(2),ax:v=>v.toFixed(2),better:'down'},
- {k:'maint',no:'04',t:'Maintenance cost',how:'Workshop jobs (AMC included) + tyres + maintenance bills paid by petty cash or company card (fuel, lease, permits, fines, parking and similar are left out).',dayHow:'Each bar is the jobs, tyres and maintenance bills dated that day.',fmt:v=>aed(v),ax:v=>v>=1000?(Math.round(v/100)/10)+'k':Math.round(v)+'',better:'down',stack:[['mJobs','Workshop jobs','a'],['mTyres','Tyres','c'],['mPetty','Bills (petty cash, card)','b']]}];
+ {k:'maint',no:'04',t:'Maintenance cost',how:'Workshop jobs (AMC included) + tyres + maintenance bills paid by petty cash or company card (fuel, lease, permits, fines, parking and similar are left out).',dayHow:'Shown per month even for a one-month range.',fmt:v=>aed(v),ax:v=>v>=1000?(Math.round(v/100)/10)+'k':Math.round(v)+'',better:'down',stack:[['mJobs','Workshop jobs','a'],['mTyres','Tyres','c'],['mPetty','Bills (petty cash, card)','b']]}];
 const kBars=(K,D)=>K.stack||(K.k==='cpk'&&D.mode==='day');
 const niceStep=v=>{if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p};
 // one chart as SVG; c = colours (CSS vars on the page, hex for export)
@@ -587,7 +586,7 @@ function vKpi(){const D=kpiData();
   <p class="note" style="margin:2px 0 8px">${esc(lt.sub)}</p>
   ${K.stack?`<p class="note" style="margin:0 0 4px">${K.stack.map(([,l,c])=>`<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${KCOL[c]};margin-right:4px;vertical-align:-1px"></span>${esc(l)}`).join(' &nbsp; ')}</p>`:''}
   ${kpiSvg(K,D,KPAGE)}<p class="note" style="margin:6px 0 0">${esc(kHow(K,D))}</p>
-  <details><summary class="note" style="cursor:pointer">Values</summary><div class="scroll"><table><thead><tr><th>${K.k==='cpk'&&D.mode==='day'?(KQ.depot?'Vehicle':'Depot'):D.mode==='day'?'Day':'Month'}</th><th class="n">${esc(K.t)}</th><th>Based on</th></tr></thead><tbody>${rows.filter(r=>D.mode==='month'||r.v!=null).map(r=>`<tr><td>${esc(r.lab)}</td><td class="n">${r.v!=null?esc(K.fmt(r.v)):'–'}</td><td>${esc(r.note||'')}</td></tr>`).join('')||'<tr><td colspan="3">No data</td></tr>'}</tbody></table></div></details></div>`}).join('')}</div>`}
+  <details><summary class="note" style="cursor:pointer">Values</summary><div class="scroll"><table><thead><tr><th>${K.k==='cpk'&&D.mode==='day'?(KQ.depot?'Vehicle':'Depot'):D.mode==='day'&&K.k!=='maint'?'Day':'Month'}</th><th class="n">${esc(K.t)}</th><th>Based on</th></tr></thead><tbody>${rows.filter(r=>D.mode==='month'||r.v!=null).map(r=>`<tr><td>${esc(r.lab)}</td><td class="n">${r.v!=null?esc(K.fmt(r.v)):'–'}</td><td>${esc(r.note||'')}</td></tr>`).join('')||'<tr><td colspan="3">No data</td></tr>'}</tbody></table></div></details></div>`}).join('')}</div>`}
 async function loadLib(url,glob){if(window[glob])return window[glob];await new Promise((ok,no)=>{const s=document.createElement('script');s.src=url;s.onload=ok;s.onerror=()=>no(new Error('Could not load '+url));document.head.appendChild(s)});return window[glob]}
 const kTitle=()=>{const D=kpiData();return {D,range:D.label,file:`Fleet KPIs ${D.from}${D.from!==D.to?' to '+D.to:''}${KQ.depot?' '+KQ.depot:''}`}};
 async function logoData(){try{const b=await (await fetch('logo.png')).blob();return await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.readAsDataURL(b)})}catch(_){return null}}
@@ -626,7 +625,7 @@ async function kpiPdf(btn){btn.disabled=true;try{const J=await loadLib('https://
   doc.setFont('helvetica','normal');doc.setFontSize(10.5);doc.setTextColor(102);doc.text(pdfTxt(lt.sub),15,28);
   if(K.stack){let lx=15;K.stack.forEach(([,l,c])=>{doc.setFillColor(KHEX[c]);doc.rect(lx,32,3.5,3.5,'F');doc.setTextColor(25);doc.text(l,lx+5,35.2);lx+=40})}
   const png=await svgPng(kpiSvg(K,D,KEXP,330),640,330);doc.addImage(png,'JPEG',15,40,200,103);
-  const vr=D.S[K.k].filter(r=>r.v!=null).slice(-22);let ty=44;doc.setFontSize(9);doc.setTextColor(102);doc.text(K.k==='cpk'&&D.mode==='day'?(KQ.depot?'Vehicle':'Depot'):D.mode==='day'?'Day':'Month',222,ty);doc.text('Value',PW-15,ty,{align:'right'});ty+=4.6;doc.setTextColor(25);
+  const vr=D.S[K.k].filter(r=>r.v!=null).slice(-22);let ty=44;doc.setFontSize(9);doc.setTextColor(102);doc.text(K.k==='cpk'&&D.mode==='day'?(KQ.depot?'Vehicle':'Depot'):D.mode==='day'&&K.k!=='maint'?'Day':'Month',222,ty);doc.text('Value',PW-15,ty,{align:'right'});ty+=4.6;doc.setTextColor(25);
   for(const r of vr){doc.text(pdfTxt(r.lab.length>16?r.lab.slice(0,15)+'…':r.lab),222,ty);doc.text(K.fmt(r.v),PW-15,ty,{align:'right'});ty+=4.6}
   if(!vr.length){doc.text('No data',222,ty)}
   doc.setFontSize(10);doc.setTextColor(102);doc.text(doc.splitTextToSize(pdfTxt(kHow(K,D)),PW-30),15,155)}
