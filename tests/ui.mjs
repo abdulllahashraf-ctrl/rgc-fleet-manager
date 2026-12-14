@@ -396,6 +396,18 @@ await test('AMC section: per vehicle each month, copied from the month before, s
   return p;
 });
 
+await test('GPS km counts for fuel cost per km when the odometer is not working', async () => {
+  const sd = seed();
+  sd.odometer = (sd.odometer || []).filter(o => o.month !== MON).map(o => ({ gps_km: null, ...o }));
+  sd.odometer.push({ id: 'og1', plate: '10001', month: MON, start_km: 1000, end_km: 2000 }, { id: 'og2', plate: '10002', month: MON, start_km: null, end_km: null, gps_km: 3000, notes: 'Odometer not functioning' });
+  sd.fuel = (sd.fuel || []).filter(f => !String(f.date).startsWith(MON));
+  sd.fuel.push({ id: 'fg1', plate: '10001', date: MON + '-05', litres: 100, amount: 300 }, { id: 'fg2', plate: '10002', date: MON + '-05', litres: 300, amount: 900 });
+  const p = await open(WEB, { data: sd }); await go(p, 'mileage');
+  const t = await p.textContent('main'); ok(t.includes('4,000'), 'GPS km missing from km run: ' + t.slice(0, 400));
+  ok(await p.locator('input[data-f="gps_km"][data-pl="10002"]').inputValue() === '3000', 'GPS km input missing');
+  return p;
+});
+
 await test('lease vehicles: handover types, temporary vehicle not counted, expenses locked to the vehicle in use', async () => {
   const sd = seed(); sd.vehicles.find(v => v.plate === '10001').company = 'DOLLAR'; sd.vehicles.find(v => v.plate === '10002').company = 'AL BAHAR';
   sd.vehicles.push({ id: 'tv', plate: 'T9', type: 'Truck', status: 'Temporary', depot: 'South', company: 'AL BAHAR' });

@@ -143,7 +143,7 @@ const PAYTYPES=['Petty cash','Company card','Credit'];
 const SCH={
  routes:{one:'route',f:[['route_no','Route no.',null,1],['depot','Depot',DEPOTS],['default_plate','Regular vehicle','plate'],['max_vehicles','Vehicles on this route','num'],['sort','Order in the list','num']]},
  handovers:{one:'vehicle handover',f:[['plate','Vehicle no.','hplate',1],['date','Date','date',1],['kind','Handover type',['User / vehicle change','Send for repair','Return from repair','Temporary vehicle change','Permanent replacement'],1],['change_reason','Reason for the change','creason'],['depot','Depot (from the vehicle)','ro'],['odo','Odometer, km','num'],['reason','Going for',['Service','Accident repair','Vehicle passing']],['workshop','Workshop / garage','ws'],['temp_plate','Temporary vehicle given, plate'],['temp_make','Temporary vehicle, make'],['temp_model','Temporary vehicle, model'],['new_plate','New vehicle, plate'],['new_make','New vehicle, make'],['new_model','New vehicle, model'],['new_odo','New vehicle, odometer km','num'],['route_no','Route no. (runs it from this day once approved)','route'],['fuel_level','Fuel level',['Full','3/4','1/2','1/4','Reserve']],['from_name','Handed over by (name)'],['from_sap','Handed over by, SAP code'],['to_name','Taken over by (name)'],['to_sap','Taken over by, SAP code'],['condition','Overall condition',['Good','Fair','Damaged']],['remarks','Condition remarks','area'],['damages','Damage on the vehicle','damages'],['photos','Photos','photos']]},
- odometer:{one:'odometer reading',f:[['plate','Plate no.','plate',1],['month','Month',null,1],['start_km','Start of month, km','num'],['end_km','End of month, km','num'],['litres','Fuel litres (if no fuel bills)','num'],['fuel_cost','Fuel cost, AED (if no fuel bills)','num'],['notes','Notes']]},
+ odometer:{one:'odometer reading',f:[['plate','Plate no.','plate',1],['month','Month',null,1],['start_km','Start of month, km','num'],['end_km','End of month, km','num'],['gps_km','Km run from GPS (only when the odometer is not working)','num'],['litres','Fuel litres (if no fuel bills)','num'],['fuel_cost','Fuel cost, AED (if no fuel bills)','num'],['notes','Notes']]},
  repairs:{one:'workshop entry',f:[['plate','Plate no.','plate',1],['in_at','Date and time in','datetime',1],['workshop','Workshop','ws'],['complaint','Complaint / work description','area'],['promised_date','Promised delivery date (leave blank if TBC)','date'],['ideal_days','Ideal days (company standard)','num'],['remarks','Status remarks (e.g. Parts pending, Pending approval)'],['odo','Odometer, km','num']]},
  vehicles:{one:'vehicle',f:[['plate','Plate no.','text',1],['code','Plate code'],['type','Type',['Truck','Car','Mini bus','Bus','Pickup','Van','Forklift','Stacker','Tractor','Trailer','Other']],['category','Category',['5G','SB']],['make','Make'],['model','Model / body'],['year','Year','num'],['chassis','Chassis no.'],['fuel_type','Fuel',['Diesel','Petrol','Electric','NA']],['shutters','Shutters','num'],['gps','GPS',['Fitted','Planned','Not fitted']],['company','Company'],['depot','Depot',DEPOTS],['coordinator','Coordinator (from the depot)','ro'],['driver','Driver / user'],['fleet_no','Fleet no.'],['ownership','Ownership',['Owned','Leased']],['lessor','Lessor'],['status','Status',['Active','In workshop','Off-road','Sold','Temporary','Returned','Replaced','Not a vehicle']],['sold_date','Sold on (when status is Sold)','date'],['sale_note','Sale details (buyer, price)'],['odo','Odometer, km','num'],['next_svc_km','Next service due, km','num'],['reg_exp','Registration (Mulkiya) expiry','date'],['ins_exp','Insurance expiry','date'],['permit_exp','Permit / ITC expiry','date'],['notes','Notes','area']]},
  jobs:{one:'workshop job',f:[['plate','Plate no.','plate',1],['date','Date','date',1],['vendor','Workshop / vendor','ws'],['odo','Odometer, km','num'],['estimate_no','Estimate no.'],['pr','PR no.'],['po','PO no.'],['lines','Work and cost by category','lines'],['invoice_no','Invoice no. (add later)'],['invoice_date','Invoice date','date'],['status','Status (automatic)','jstatus'],['description','Notes','area']]},
@@ -225,7 +225,7 @@ const jobCat=l=>l.cat||'Workshop (no category)';
 const FIXED_JOB_CATS=new Set(['AMC']);
 const isFixedJob=j=>{const L=jobLines(j);return L.length>0&&L.every(l=>FIXED_JOB_CATS.has(l.cat))};
 const countedJobs=a=>a.filter(j=>!isFixedJob(j));
-const NUMF=new Set(['max_vehicles','sort','start_km','end_km','ideal_days','year','shutters','odo','next_svc_km','cost','litres','amount','points','spread_months']);
+const NUMF=new Set(['max_vehicles','sort','start_km','end_km','gps_km','ideal_days','year','shutters','odo','next_svc_km','cost','litres','amount','points','spread_months']);
 function clean(coll,rec){
  const b={};
  for(const[k,,t]of SCH[coll].f){let v=rec[k];if(v===undefined)continue;if(v===''||v===null){b[k]=null;continue}if(t==='num'||NUMF.has(k))v=num(v);b[k]=v}
@@ -251,7 +251,8 @@ async function loadAll(){
  {const me=TEAM.find(x=>String(x.email).toLowerCase()===ME);ADMIN=!!me&&(me.role==='admin'||me.role===undefined)}
  applyMasters();scopeToDepots();
  // sale date / details fields appear once the database has them (supabase/27_vehicle_sale.sql)
- if(S.vehicles.length&&!('sold_date' in S.vehicles[0]))SCH.vehicles.f=SCH.vehicles.f.filter(f=>f[0]!=='sold_date'&&f[0]!=='sale_note');if(!ADMIN)for(const k of COSTT)if(S[k])S[k]=[];
+ if(S.vehicles.length&&!('sold_date' in S.vehicles[0]))SCH.vehicles.f=SCH.vehicles.f.filter(f=>f[0]!=='sold_date'&&f[0]!=='sale_note');
+ GPSCOL=!S.odometer.length||'gps_km' in S.odometer[0];if(!GPSCOL)SCH.odometer.f=SCH.odometer.f.filter(f=>f[0]!=='gps_km');if(!ADMIN)for(const k of COSTT)if(S[k])S[k]=[];
  const tg=await sb.from('depot_targets').select('*');TARGETS=tg.error?[]:(tg.data||[]);
  const st=await sb.from('settings').select('*').eq('id',1).maybeSingle();if(st.data)SET=st.data;
  $('sync').textContent=(ADMIN?'Admin · ':'Coordinator · ')+'';$('sync').textContent=missing.length?'Setup needed: run the latest SQL files in Supabase ('+missing.join(', ')+')':'Live · '+ME+(ADMIN?' (admin)':'');render();
@@ -375,7 +376,7 @@ function vCosts(){
  <div class="kpis">${K.map(([k,l])=>`<div class="kpi"><small>${l}</small><b>${esc(aed(sum(k)))}</b></div>`).join('')}<div class="kpi"><small>Total, ${rows.length} vehicles</small><b>${esc(aed(sum('total')))}</b></div></div>
  ${rows.length?`<table class="stack"><thead><tr><th>Plate</th><th>Depot</th>${K.map(([,l])=>`<th class="n">${l}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${rows.map(r=>{const v=vByPlate(r.plate);return `<tr ${v?`data-open="vehicles" data-id="${esc(v.id)}" tabindex="0"`:''}><td class="b">${esc(r.plate)}</td><td>${esc(r.depot)}</td>${K.map(([k])=>`<td class="n">${r[k]?esc(aed(r[k])):''}</td>`).join('')}<td class="n b">${esc(aed(r.total))}</td></tr>`}).join('')}</tbody><tfoot><tr><td colspan="2">Total</td>${K.map(([k])=>`<td class="n">${esc(aed(sum(k)))}</td>`).join('')}<td class="n">${esc(aed(sum('total')))}</td></tr></tfoot></table>`:'<div class="empty">No costs recorded for this month.</div>'}`;
 }
-const EF={month:MON,pt:'',cat:''};
+const EF={month:MON,pt:'',cat:''};let GPSCOL=true;
 function expRows(){
  return S.expenses.filter(r=>r.category!=='AMC'&&(!EF.month||String(r.date||'').startsWith(EF.month))&&(!EF.pt||r.payment_type===EF.pt)&&(!EF.cat||r.category===EF.cat)&&matches(r,'expenses'))
   .sort((a,b)=>String(b.date).localeCompare(String(a.date)));
@@ -470,7 +471,7 @@ function vLedger(){
  const L=ledgerLines(LG.from,LG.to),tot=L.reduce((s,r)=>s+r.amount,0),v=LG.plate?vByPlate(LG.plate):null;
  const srcs=['Workshop job','Tyre fitment','Tyre service','Fuel bill','Fuel (monthly total)','Expense'];
  const cats=[...new Set(L.map(r=>r.cat))].sort();
- const km=(()=>{if(!LG.plate)return null;let k=0,any=false;for(const m of monthsBetween(LG.from.slice(0,7),LG.to.slice(0,7))){const o=odoOf(LG.plate,m);if(o&&o.start_km!=null&&o.end_km!=null&&num(o.end_km)>=num(o.start_km)){k+=num(o.end_km)-num(o.start_km);any=true}}return any?k:null})();
+ const km=(()=>{if(!LG.plate)return null;let k=0,any=false;for(const m of monthsBetween(LG.from.slice(0,7),LG.to.slice(0,7))){const o=odoOf(LG.plate,m);if(o&&o.start_km!=null&&o.end_km!=null&&num(o.end_km)>=num(o.start_km)){k+=num(o.end_km)-num(o.start_km);any=true}else if(o&&(o.start_km==null||o.end_km==null)&&num(o.gps_km)>0){k+=num(o.gps_km);any=true}}return any?k:null})();
  const byV=!LG.plate?sumBy(L,'plate'):[];
  const per=`${fd(LG.from)} to ${fd(LG.to)}`;
  return `<div class="printhead"><img src="logo.png" alt="Romana" style="height:40px"> <b>Romana Fleet Department</b></div>
@@ -894,9 +895,10 @@ function mileRows(m){
   .sort((a,b)=>grp(a).localeCompare(grp(b))||String(a.plate).localeCompare(String(b.plate),undefined,{numeric:true}))
   .map(v=>{const k=String(v.plate).toUpperCase(),o=odoOf(v.plate,m),prev=odoOf(v.plate,pm),hrs=HOUR_TYPES.has(v.type);
    const st=o&&o.start_km!=null?num(o.start_km):null,en=o&&o.end_km!=null?num(o.end_km):null;
-   const kmr=st!=null&&en!=null&&en>=st?en-st:null;
+   const gps=o&&o.gps_km!=null&&o.gps_km!==''&&num(o.gps_km)>0?num(o.gps_km):null;
+   const kmr=st!=null&&en!=null&&en>=st?en-st:(st==null||en==null)&&gps!=null?gps:null,byGps=kmr!=null&&kmr===gps&&!(st!=null&&en!=null);
    const f=fuel[k]||{l:0,a:0},lit=f.l||num(o&&o.litres),amt=f.a||num(o&&o.fuel_cost);
-   return {v,o,hrs,prevEnd:prev&&prev.end_km!=null?num(prev.end_km):null,st,en,kmr,lit,fuelAmt:amt,fromBills:!!f.l,costFromBills:!!f.a,
+   return {v,o,hrs,byGps,prevEnd:prev&&prev.end_km!=null?num(prev.end_km):null,st,en,kmr,lit,fuelAmt:amt,fromBills:!!f.l,costFromBills:!!f.a,
     kpl:!hrs&&kmr&&lit?kmr/lit:null,lph:hrs&&kmr&&lit?lit/kmr:null,cpk:kmr&&amt?amt/kmr:null,tpk:kmr&&tc[k]?tc[k]/kmr:null}});
  // efficiency against the median of the vehicle type (same check as the Vehicle Check sheet)
  const med={};for(const r of rows){const t=r.v.type||'';const x=r.hrs?r.lph:r.kpl;if(x)(med[t]??=[]).push(x)}
@@ -941,7 +943,7 @@ function vMileage(){
  ${meds?`<p class="note" style="margin:0 0 12px">Type medians this month: ${meds}</p>`:''}
  <div class="scroll"><table id="odotab"><thead><tr><th>Vehicle</th><th>Depot</th><th>Type / model</th><th class="n">Start</th><th class="n">End</th><th class="n">Run</th><th class="n">Litres</th><th class="n">Fuel cost</th><th class="n">Mileage</th><th class="n">vs type</th><th class="n">Excess fuel</th><th class="n">Fuel / km</th><th class="n">All costs / km</th><th>Notes</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="b">${esc(r.v.plate)}</td><td>${esc(grp(r.v))}</td><td>${esc([r.v.type,r.v.model].filter(Boolean).join(' · '))}</td>
  <td class="n">${inp(r,'start_km',110)}</td><td class="n">${inp(r,'end_km',110)}</td>
- <td class="n">${r.kmr!=null?esc(f1(r.kmr))+(r.hrs?' hrs':' km'):r.st!=null&&r.en!=null?'<span class="due hot">End below start</span>':''}</td>
+ <td class="n">${r.kmr!=null&&!r.byGps?esc(f1(r.kmr))+(r.hrs?' hrs':' km'):r.st!=null&&r.en!=null?'<span class="due hot">End below start</span>':GPSCOL&&!r.hrs?inp(r,'gps_km',90,1).replace('<input','<input placeholder="GPS km" title="Km run from GPS, only when the odometer is not working"')+(r.byGps?' <span class="note">GPS</span>':''):''}</td>
  <td class="n">${r.fromBills?esc(f1(r.lit)):inp(r,'litres',90,1)}</td><td class="n">${r.costFromBills?esc(aed(r.fuelAmt)):inp(r,'fuel_cost',100,1)}</td>
  <td class="n">${r.kpl?esc(f1(r.kpl))+' km/L':r.lph?esc(f1(r.lph))+' L/hr':''}</td><td class="n ${r.flag==='low'?'due hot':''}">${r.idx!=null?Math.round(r.idx*100)+'%':''}${r.flag==='high'?' <span class="pill">check</span>':''}</td>
  <td class="n">${r.flag==='low'&&r.excess?esc(f1(r.excess))+' L':''}</td><td class="n">${r.cpk!=null&&!r.hrs?'AED '+r.cpk.toFixed(2):''}</td><td class="n">${r.tpk!=null&&!r.hrs?'AED '+r.tpk.toFixed(2):''}</td><td>${esc(r.o&&r.o.notes||'')}</td></tr>`).join('')}</tbody></table></div>

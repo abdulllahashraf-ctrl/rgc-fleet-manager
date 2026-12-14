@@ -46,6 +46,7 @@ The phone version is at `…/rgc-fleet-manager/m/` (also linked as **Mobile app*
 23. New query again, paste `supabase/25_change_reasons.sql`, tap **Run** (reason for every User / vehicle change from Masters → Handover reasons; Masters renames reach handovers).
 24. New query again, paste `supabase/26_handover_routes.sql`, tap **Run** (approved handovers update the route sheet: user / vehicle change, send for repair, temporary vehicle, return, replacement).
 25. New query again, paste `supabase/27_vehicle_sale.sql`, tap **Run** (sale date and details for sold vehicles).
+26. New query again, paste `supabase/28_odometer_gps_km.sql`, tap **Run** (km from GPS when a vehicle's odometer is not working).
 
 All files are safe to run again; nothing is duplicated.
 
